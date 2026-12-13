@@ -6,7 +6,7 @@ import type { Scope } from "./dom";
 import { toast } from "./components/toast";
 
 /**
- * The only commands the app sends: messages and timers. Guarded by the operator lock,
+ * The only commands the app sends: messages, timers and stage layouts. Guarded by the operator lock,
  * errors surfaced as toasts; each resolves to whether the command went through.
  */
 export interface Actions {
@@ -17,6 +17,7 @@ export interface Actions {
   clearStageMessage(): Promise<boolean>;
   timer(uuid: string, op: TimerOperation): Promise<boolean>;
   updateTimer(uuid: string, edit: TimerEdit): Promise<boolean>;
+  setStageLayout(screenUuid: string, layoutUuid: string): Promise<boolean>;
 }
 
 export interface UiContext {
@@ -57,6 +58,7 @@ export function createActions(service: ProPresenterService, store: AppStore): Ac
     clearStageMessage: guard(t.actions.clearStageMessage, () => service.clearStageMessage()),
     timer: guard(t.actions.timer, (u: string, op: TimerOperation) => service.timer(u, op)),
     updateTimer: guard(t.actions.updateTimer, (u: string, e: TimerEdit) => service.updateTimer(u, e)),
+    setStageLayout: guard(t.actions.stageLayout, (screen: string, layout: string) => service.setStageLayout(screen, layout)),
   };
 }
 

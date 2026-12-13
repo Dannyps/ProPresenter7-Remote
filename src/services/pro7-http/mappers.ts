@@ -15,9 +15,11 @@ import type {
   SlidePosition,
   SlideStatus,
   SlideText,
+  StageScreenLayout,
   Timer,
   TimerEdit,
   TimerReading,
+  VideoCountdown,
 } from "../../domain/models";
 import { LAYERS } from "../../domain/models";
 import { parseClockString } from "../../domain/time";
@@ -28,13 +30,15 @@ import type {
   LookDto,
   MessageDto,
   MessageTokenDto,
-  PlaylistCurrentDto,
+  PlaylistActiveDto,
   PlaylistDto,
   PresentationCurrentDto,
   PresentationDto,
   SlideIndexDto,
   SlideStatusDto,
   SlideStatusEntryDto,
+  StageLayoutDto,
+  StageLayoutMapDto,
   TimerCurrentDto,
   TimerDto,
   VersionDto,
@@ -128,7 +132,8 @@ export function mapTimerReadings(dto: TimerCurrentDto[] | null, at: number): Tim
   for (const t of dto) {
     const ms = typeof t.time === "string" ? parseClockString(t.time) : null;
     if (!t.id?.uuid || ms === null) continue;
-    const running = typeof t.is_active === "boolean" ? t.is_active : t.state === "running";
+    // 22.1 reports "stopped", "running" or, past zero, "overrunning".
+    const running = typeof t.is_active === "boolean" ? t.is_active : t.state === "running" || t.state === "overrunning";
     out.push({ uuid: t.id.uuid, ms, running, at });
   }
   return out;
@@ -159,14 +164,13 @@ export function mapPlaylist(dto: PlaylistDto | null): Playlist | null {
   };
 }
 
-/** Pull the playlist UUID out of whichever shape playlist/current came in. */
-export function playlistCurrentUuid(dto: PlaylistCurrentDto | unknown): string | null {
-  let v: unknown = dto;
-  for (let depth = 0; depth < 3 && isObject(v); depth++) {
-    if (typeof v.uuid === "string" && v.uuid) return v.uuid;
-    v = v.playlist ?? v.id;
-  }
-  return null;
+/** The UUID of the playlist the presentation layer plays from, from playlist/active. */
+export function activePlaylistUuid(dto: PlaylistActiveDto | unknown): string | null {
+  if (!isObject(dto) || !isObject(dto.presentation)) return null;
+  const pl = dto.presentation.playlist;
+  if (!isObject(pl)) return null;
+  const uuid = isObject(pl.id) ? pl.id.uuid : pl.uuid;
+  return typeof uuid === "string" && uuid ? uuid : null;
 }
 
 export function mapCurrentLook(dto: LookDto | null): ItemId | null {
@@ -196,4 +200,21 @@ export function timerEditDto(uuid: string, edit: TimerEdit): TimerDto {
     case "elapsed":
       return { ...base, elapsed: { start_time: Math.round(edit.startSec), end_time: edit.endSec === null ? null : Math.round(edit.endSec) } };
   }
+}
+
+export function mapStageLayouts(dto: StageLayoutDto[] | null): ItemId[] {
+  return Array.isArray(dto) ? dto.filter((l) => l?.id?.uuid).map((l) => mapId(l.id)) : [];
+}
+
+export function mapStageLayoutMap(dto: StageLayoutMapDto[] | null): StageScreenLayout[] {
+  if (!Array.isArray(dto)) return [];
+  return dto
+    .filter((e) => e?.screen?.uuid)
+    .map((e) => ({ screen: mapId(e.screen), layout: e.layout?.uuid ? mapId(e.layout) : null }));
+}
+
+/** timer/video_countdown is a clock string such as "0:03:25". */
+export function mapVideoCountdown(dto: unknown, at: number): VideoCountdown | null {
+  const ms = typeof dto === "string" ? parseClockString(dto) : null;
+  return ms === null ? null : { ms, at };
 }

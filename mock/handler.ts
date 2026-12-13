@@ -3,7 +3,7 @@
  * Response so the same code serves Node (mock/node.ts) and runs in the browser
  * as the app's built-in demo.
  */
-import { EngineError, type MockEngine } from "./engine";
+import { EngineError, type MockEngine, TOPICS } from "./engine";
 
 export type Handler = (req: Request) => Promise<Response>;
 
@@ -75,11 +75,23 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
         if (!Array.isArray(topics) || !topics.every((t) => typeof t === "string")) {
           throw new EngineError(400, "Expected a JSON array of endpoint paths");
         }
-        return stream(topics.map((t: string) => t.replace(/^\/?(v1\/)?/, "")), true);
+        const paths = topics.map((t: string) => t.replace(/^\/?(v1\/)?/, ""));
+        // Like ProPresenter, refuse the whole stream if any topic is unknown.
+        const unknown = paths.filter((t) => !(TOPICS as readonly string[]).includes(t));
+        if (unknown.length) return json(unknown.map((t) => `URL: ${t}. Error: 404 Not Found`), 400);
+        return stream(paths, true);
       },
     ],
     ["GET", /^\/v1\/macros$/, () => json(engine.macroList())],
     ["GET", /^\/v1\/looks$/, () => json(engine.lookList())],
+    ["GET", /^\/v1\/stage\/layouts$/, () => json(engine.stageLayoutList())],
+    ["GET", /^\/v1\/stage\/screens$/, () => json(engine.stageScreens)],
+    ["GET", /^\/v1\/stage\/screen\/([^/]+)\/layout$/, ([, screen]) => json(engine.stageScreenLayout(screen!))],
+    [
+      "GET",
+      /^\/v1\/stage\/screen\/([^/]+)\/layout\/([^/]+)$/,
+      ([, screen, layout]) => (engine.setStageLayout(screen!, layout!), empty()),
+    ],
     ["GET", /^\/v1\/playlists$/, () => json(engine.playlists())],
     ["GET", /^\/v1\/playlist\/([^/]+)$/, ([, id]) => json(engine.playlistById(id!))],
     [

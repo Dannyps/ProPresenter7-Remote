@@ -2,6 +2,7 @@ import type { Message } from "../../domain/models";
 import { t } from "../../i18n";
 import type { UiContext } from "../context";
 import { button, h, panel, replace } from "../dom";
+import { stageLayoutPicker } from "./stage-layout-picker";
 
 const RECENT_KEY = "pp-remote:recent-stage-messages";
 
@@ -14,7 +15,10 @@ function recentMessages(): string[] {
   }
 }
 
-/** Stage message: what's showing now, an editor, and recently sent messages for one-tap reuse. */
+/**
+ * Stage message: what's showing now, an editor, and recently sent messages for
+ * one-tap reuse; plus the stage layout each stage screen shows.
+ */
 export function stageMessagePanel(ctx: UiContext): HTMLElement {
   const { store, actions } = ctx;
   const showing = h("div", { class: "stage-current" });
@@ -68,6 +72,7 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
         button(t.stageMessage.clear, () => void actions.clearStageMessage(), { class: "btn" }),
       ),
       recent,
+      stageLayoutPicker(ctx),
     ),
   );
 }

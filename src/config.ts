@@ -22,6 +22,10 @@ export interface Config {
   /** UI language; "auto" follows the browser. */
   lang: LangSetting;
   locked: boolean;
+  /** Stage view: "auto" follows ProPresenter's stage layout; "generic" or a layout name pins one. */
+  stageLayout: string;
+  /** Override the Louvor layout's centre clock: "video" or a timer name; empty keeps the layout's own. */
+  stageCenter: string;
   prefs: Preferences;
 }
 
@@ -36,6 +40,8 @@ export const DEFAULT_CONFIG: Config = {
   theme: "dark",
   lang: "auto",
   locked: false,
+  stageLayout: "auto",
+  stageCenter: "",
   prefs: DEFAULT_PREFS,
 };
 
@@ -67,6 +73,8 @@ export function loadConfig(search: string, storage: Pick<Storage, "getItem"> = l
   if (lang) cfg.lang = lang;
   if (bool("locked") !== undefined) cfg.locked = bool("locked")!;
   if (str("timer")) cfg.prefs.featuredTimer = str("timer")!;
+  if (str("layout")) cfg.stageLayout = str("layout")!;
+  if (str("center")) cfg.stageCenter = str("center")!;
   if (num("warn") !== undefined) cfg.prefs.warnSec = num("warn")!;
   if (num("danger") !== undefined) cfg.prefs.dangerSec = num("danger")!;
   return cfg;

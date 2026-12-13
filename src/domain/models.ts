@@ -131,6 +131,19 @@ export interface Playlist {
   items: PlaylistItem[];
 }
 
+/** Which stage layout a stage screen shows. */
+export interface StageScreenLayout {
+  screen: ItemId;
+  layout: ItemId | null;
+}
+
+/** Time left on the playing media (ProPresenter's video countdown), as read at `at`. */
+export interface VideoCountdown {
+  ms: number;
+  /** Local epoch ms when it was received. */
+  at: number;
+}
+
 export const LAYERS = ["slide", "media", "props", "messages", "announcements", "video_input", "audio"] as const;
 export type Layer = (typeof LAYERS)[number];
 

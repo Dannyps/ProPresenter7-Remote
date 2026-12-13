@@ -23,9 +23,9 @@ export const ptPT: Messages = {
   lock: {
     locked: "🔒 Bloqueado",
     unlocked: "🔓 Desbloqueado",
-    lockedTitle: "As mensagens e os temporizadores estão bloqueados. Clique para desbloquear.",
-    unlockedTitle: "Bloquear para evitar alterar mensagens ou temporizadores por engano",
-    refused: "Bloqueado: desbloqueie para controlar mensagens e temporizadores",
+    lockedTitle: "As mensagens, os temporizadores e o layout de palco estão bloqueados. Clique para desbloquear.",
+    unlockedTitle: "Bloquear para evitar alterar mensagens, temporizadores ou o layout de palco por engano",
+    refused: "Bloqueado: desbloqueie para controlar mensagens, temporizadores e o layout de palco",
   },
   banner: {
     title: "Não é possível contactar o ProPresenter.",
@@ -41,6 +41,7 @@ export const ptPT: Messages = {
     hideAll: "Esconder todas as mensagens",
     timer: "Temporizador",
     updateTimer: "Guardar o temporizador",
+    stageLayout: "Mudar o layout de palco",
   },
 
   live: {
@@ -117,6 +118,11 @@ export const ptPT: Messages = {
     sendTitle: "Enter",
     clear: "Limpar",
     sendAgain: "Enviar de novo",
+  },
+  stageLayout: {
+    label: "Layout de palco",
+    screenLabel: (screen) => `Layout de palco · ${screen}`,
+    none: "Nenhum",
   },
   messages: {
     panel: "Mensagens",

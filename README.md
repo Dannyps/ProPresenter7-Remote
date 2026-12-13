@@ -4,7 +4,7 @@ An operator dashboard and stage confidence monitor for ProPresenter, built on
 ProPresenter's official network API (version 7.9 and later).
 
 - **Operator view:** it shows everything ProPresenter is doing, but it only
-  *controls* messages and timers.
+  *controls* messages, timers and which stage layout each stage screen shows.
   - Read-only: live and next slide with notes, the slide list (filter,
     thumbnails), which layers are on screen, the current look, and the playlist
     with the live item highlighted. Slides, layers, playlist items, macros and
@@ -91,7 +91,17 @@ proxy.
 
 Every setting can come from the URL, so a bookmark configures a screen:
 `host`, `port`, `proxy=1`, `mode=stage|settings`, `timer=<name>`, `warn=<seconds>`,
-`danger=<seconds>`, `theme=dark|light|auto`, `lang=en|pt|auto`, `locked=1`, `demo=1`.
+`danger=<seconds>`, `theme=dark|light|auto`, `lang=en|pt|auto`, `locked=1`, `demo=1`,
+`layout=auto|generic|<stage layout name>` (stage view), `center=video|<timer name>` (overrides the
+Louvor layout's centre clock, which shows the "Check Sound" timer).
+
+### Stage layouts
+
+ProPresenter's API offers neither a render of the stage screen nor the geometry of its layouts,
+so the stage view rebuilds chosen layouts by hand (`src/ui/stage-layouts/`), measured from each
+layout's thumbnail. With `layout=auto` (the default) the stage view follows the layout
+ProPresenter's stage screen is showing, and falls back to a generic view for layouts that haven't
+been rebuilt. Rebuilt so far: **Louvor**.
 
 ## Architecture
 
@@ -140,5 +150,7 @@ handled defensively and should be checked on site:
 
 - Whether browsers can call the API directly (CORS); see above.
 - The exact timer time format (`00:05:00`, `-00:01:30`, fractional seconds are all accepted).
-- The shape of `playlist/current` (a bare ID and wrapped forms are both accepted).
+- ProPresenter 22.1 has no `playlist/current` (GET or streamed); the app follows
+  `playlist/active` instead. If a host refuses any other streamed topic, the app
+  drops that topic and keeps the rest.
 - Thumbnail sizes and the stream's framing (blank-line separated JSON).

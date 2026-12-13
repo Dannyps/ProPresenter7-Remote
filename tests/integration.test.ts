@@ -115,6 +115,24 @@ describe("Pro7HttpService against the mock", () => {
     await waitFor(store, (s) => s.layers.messages === false);
   });
 
+  it("switches a stage screen's layout and follows it on the stream", async () => {
+    const { service, store, server } = await setup();
+    const s = await waitFor(store, (st) => st.stageLayouts.length > 1 && st.stageLayoutMap.length > 0);
+    const screen = s.stageLayoutMap[0]!.screen;
+    const target = s.stageLayouts.find((l) => l.uuid !== s.stageLayoutMap[0]!.layout?.uuid)!;
+    await service.setStageLayout(screen.uuid, target.uuid);
+    await waitFor(store, (st) => st.stageLayoutMap[0]?.layout?.uuid === target.uuid);
+
+    // The mock also answers the per-screen query, by uuid, name or index.
+    const res = await fetch(`${server.url}/v1/stage/screen/0/layout`);
+    expect((await res.json()).uuid).toBe(target.uuid);
+    server.engine.setStageLayout(screen.name, "0");
+    await waitFor(store, (st) => st.stageLayoutMap[0]?.layout?.uuid === s.stageLayouts[0]!.uuid);
+
+    await expect(service.setStageLayout(screen.uuid, "no-such-layout")).rejects.toThrow(/HTTP 404/);
+    await expect(service.setStageLayout("no-such-screen", target.uuid)).rejects.toThrow(/HTTP 404/);
+  });
+
   it("follows playlist and look changes made in ProPresenter", async () => {
     const { store, server } = await setup();
     const pl = store.get().playlist!;

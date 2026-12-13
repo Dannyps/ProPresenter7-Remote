@@ -9,9 +9,11 @@ import type {
   ServerClock,
   SlidePosition,
   SlideStatus,
+  StageScreenLayout,
   Timer,
   TimerEdit,
   TimerReading,
+  VideoCountdown,
 } from "./models";
 
 /**
@@ -33,6 +35,11 @@ export interface ServiceEvents {
   currentLook: ItemId | null;
   layers: LayerStatus;
   clock: ServerClock;
+  /** Every stage layout configured in ProPresenter. */
+  stageLayouts: ItemId[];
+  /** The layout each stage screen currently shows. */
+  stageLayoutMap: StageScreenLayout[];
+  videoCountdown: VideoCountdown | null;
 }
 
 export type ServiceEventName = keyof ServiceEvents;
@@ -47,8 +54,8 @@ export type TimerOperation = "start" | "stop" | "reset";
  * relay server), implement this interface in a new folder under src/services/.
  *
  * The app watches everything but controls only messages (audience Messages
- * and the stage message) and timers. There are deliberately no commands for
- * slides, playlists, macros or looks.
+ * and the stage message), timers, and which layout each stage screen shows.
+ * There are deliberately no commands for slides, playlists, macros or looks.
  */
 export interface ProPresenterService {
   /** Start connecting; keeps reconnecting until disconnect() is called. */
@@ -74,4 +81,7 @@ export interface ProPresenterService {
 
   setStageMessage(text: string): Promise<void>;
   clearStageMessage(): Promise<void>;
+
+  /** Show the given stage layout on the given stage screen. */
+  setStageLayout(screenUuid: string, layoutUuid: string): Promise<void>;
 }

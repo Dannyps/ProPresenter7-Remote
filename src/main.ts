@@ -100,7 +100,7 @@ async function main() {
   let view: HTMLElement;
   if (mode === "stage") {
     document.title = t.docTitle.stage;
-    view = stageView(ctx, links.operator);
+    view = stageView(ctx, links.operator, { layout: config.stageLayout, center: config.stageCenter });
   } else if (mode === "settings") {
     document.title = t.docTitle.settings;
     view = settingsView(ctx, links, {

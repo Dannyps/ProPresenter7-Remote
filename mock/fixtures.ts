@@ -169,4 +169,6 @@ export const MACROS = [
   { name: "Fim", color: rgb(0.5, 0.5, 0.5) },
 ];
 
+export const STAGE_LAYOUTS = ["Louvor", "Oração + MC", "Início de Reunião", "Apelo"];
+
 export const LOOKS = ["Normal", "Só palco", "Livestream"];

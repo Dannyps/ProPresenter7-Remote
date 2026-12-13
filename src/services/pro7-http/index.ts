@@ -7,7 +7,7 @@
 import type { HostInfo, TimerEdit } from "../../domain/models";
 import type { ProPresenterService, ServiceEvents, TimerOperation } from "../../domain/service";
 import { Emitter } from "../../lib/emitter";
-import { ApiClient, type FetchLike, seg } from "./client";
+import { ApiClient, ApiError, type FetchLike, seg } from "./client";
 import type {
   LayersDto,
   LookDto,
@@ -16,6 +16,8 @@ import type {
   PresentationCurrentDto,
   SlideIndexDto,
   SlideStatusDto,
+  StageLayoutDto,
+  StageLayoutMapDto,
   TimerCurrentDto,
   TimerDto,
   VersionDto,
@@ -33,9 +35,11 @@ export const STREAM_TOPICS = [
   "timer/system_time",
   "stage/message",
   "messages",
-  "playlist/current",
+  "playlist/active",
   "look/current",
   "status/layers",
+  "stage/layout_map",
+  "timer/video_countdown",
 ] as const;
 type Topic = (typeof STREAM_TOPICS)[number];
 
@@ -65,6 +69,11 @@ export class Pro7HttpService implements ProPresenterService {
   private session: AbortController | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
+  /**
+   * Topics this host accepts. ProPresenter refuses the whole stream when it
+   * does not know one topic, so those are dropped as the host names them.
+   */
+  private topics: Topic[] = [...STREAM_TOPICS];
   private playlistUuid: string | null = null;
   private playlistLoad = 0;
   /** Bumped whenever presentation content arrives, so thumbnails are refetched. */
@@ -129,7 +138,7 @@ export class Pro7HttpService implements ProPresenterService {
       const res = await this.api.request("/v1/status/updates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(STREAM_TOPICS),
+        body: JSON.stringify(this.topics),
         signal,
         timeoutMs: null,
       });
@@ -144,11 +153,29 @@ export class Pro7HttpService implements ProPresenterService {
       throw new Error("ProPresenter closed the update stream");
     } catch (err) {
       if (!this.running || (signal.aborted && !stalled)) return;
+      if (this.dropRejectedTopics(err)) {
+        void this.runSession();
+        return;
+      }
       this.scheduleRetry(stalled ? new Error(`No updates for ${STALL_MS / 1000} s`) : err);
     } finally {
       clearInterval(watchdog);
       if (this.session === session) this.session = null;
     }
+  }
+
+  /**
+   * A 400 from status/updates names each topic it refused, e.g.
+   * ["URL: playlist/current. Error: 404 Not Found"]. Drop those and report
+   * whether any were dropped, so the stream can be reopened at once.
+   */
+  private dropRejectedTopics(err: unknown): boolean {
+    if (!(err instanceof ApiError) || err.status !== 400 || !err.path.endsWith("/status/updates")) return false;
+    const rejected = this.topics.filter((t) => err.body?.includes(`URL: ${t}.`));
+    if (rejected.length === 0 || rejected.length === this.topics.length) return false;
+    console.warn("ProPresenter does not stream these topics; continuing without them:", rejected);
+    this.topics = this.topics.filter((t) => !rejected.includes(t));
+    return true;
   }
 
   private scheduleRetry(err: unknown): void {
@@ -177,12 +204,17 @@ export class Pro7HttpService implements ProPresenterService {
    * lack some endpoints); the stream fills in whatever it can afterwards.
    */
   private async initialSync(signal: AbortSignal): Promise<void> {
-    const results = await Promise.allSettled(
-      STREAM_TOPICS.map(async (topic) => {
+    const results = await Promise.allSettled([
+      ...this.topics.map(async (topic) => {
         const data = await this.api.getJson<unknown>(`/v1/${topic}`, signal);
         this.dispatch(topic, data);
       }),
-    );
+      // Not streamable; layouts change rarely, so once per session is enough.
+      (async () => {
+        const data = await this.api.getJson<StageLayoutDto[]>("/v1/stage/layouts", signal);
+        this.events.emit("stageLayouts", map.mapStageLayouts(data));
+      })(),
+    ]);
     if (signal.aborted) throw new Error("aborted");
     for (const r of results) {
       if (r.status === "rejected") console.warn("Initial sync:", r.reason);
@@ -196,7 +228,7 @@ export class Pro7HttpService implements ProPresenterService {
     const { url, data } = frame as { url: unknown; data: unknown };
     if (typeof url !== "string") return;
     const topic = url.replace(/^\/?(v1\/)?/, "").replace(/\?.*$/, "");
-    if ((STREAM_TOPICS as readonly string[]).includes(topic)) this.dispatch(topic as Topic, data);
+    if ((this.topics as string[]).includes(topic)) this.dispatch(topic as Topic, data);
   }
 
   private dispatch(topic: Topic, data: unknown): void {
@@ -229,14 +261,20 @@ export class Pro7HttpService implements ProPresenterService {
       case "messages":
         e.emit("messages", map.mapMessages(data as MessageDto[]));
         break;
-      case "playlist/current":
-        void this.loadPlaylist(map.playlistCurrentUuid(data));
+      case "playlist/active":
+        void this.loadPlaylist(map.activePlaylistUuid(data));
         break;
       case "look/current":
         e.emit("currentLook", map.mapCurrentLook(data as LookDto));
         break;
       case "status/layers":
         e.emit("layers", map.mapLayers(data as LayersDto));
+        break;
+      case "stage/layout_map":
+        e.emit("stageLayoutMap", map.mapStageLayoutMap(data as StageLayoutMapDto[]));
+        break;
+      case "timer/video_countdown":
+        e.emit("videoCountdown", map.mapVideoCountdown(data, this.opts.now()));
         break;
     }
   }
@@ -292,6 +330,9 @@ export class Pro7HttpService implements ProPresenterService {
 
   setStageMessage = (text: string) => this.api.send("/v1/stage/message", "PUT", text);
   clearStageMessage = () => this.api.send("/v1/stage/message", "DELETE");
+  /** Yes, a GET sets it (ProPresenter 7.9 API). */
+  setStageLayout = (screenUuid: string, layoutUuid: string) =>
+    this.api.send(`/v1/stage/screen/${seg(screenUuid)}/layout/${seg(layoutUuid)}`);
 
   triggerMessage = (uuid: string, tokenValues: Record<string, string>) =>
     this.api.send(

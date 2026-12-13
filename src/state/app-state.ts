@@ -15,8 +15,10 @@ import type {
   SlideGroup,
   SlidePosition,
   SlideStatus,
+  StageScreenLayout,
   Timer,
   TimerReading,
+  VideoCountdown,
 } from "../domain/models";
 import { findSlide } from "../domain/presentation";
 import type { ProPresenterService, ServiceEventName, ServiceEvents } from "../domain/service";
@@ -45,6 +47,9 @@ export interface AppState {
   currentLook: ItemId | null;
   layers: LayerStatus;
   clock: ServerClock | null;
+  stageLayouts: ItemId[];
+  stageLayoutMap: StageScreenLayout[];
+  videoCountdown: VideoCountdown | null;
   prefs: Preferences;
   /** Operator lock: when true, sending messages is refused locally. */
   locked: boolean;
@@ -74,6 +79,9 @@ export function initialState(prefs: Partial<Preferences> = {}, locked = false): 
     currentLook: null,
     layers: {},
     clock: null,
+    stageLayouts: [],
+    stageLayoutMap: [],
+    videoCountdown: null,
     prefs: { ...DEFAULT_PREFS, ...prefs },
     locked,
   };
@@ -103,6 +111,9 @@ export const reducers: Reducers = {
   currentLook: (currentLook) => ({ currentLook }),
   layers: (layers) => ({ layers }),
   clock: (clock) => ({ clock }),
+  stageLayouts: (stageLayouts) => ({ stageLayouts }),
+  stageLayoutMap: (stageLayoutMap) => ({ stageLayoutMap }),
+  videoCountdown: (videoCountdown) => ({ videoCountdown }),
 };
 
 /** Pipe every service event into the store. Returns an unbind function. */
@@ -140,10 +151,25 @@ export function selectLiveIndex(s: AppState): number {
 
 /** The featured timer: by name (case- and accent-insensitive), else by UUID. */
 export function selectFeaturedTimer(s: AppState): { timer: Timer; reading: TimerReading | undefined } | null {
-  const wanted = fold(s.prefs.featuredTimer);
+  return selectTimerByName(s, s.prefs.featuredTimer);
+}
+
+/** A timer by name (case- and accent-insensitive), else by UUID. */
+export function selectTimerByName(s: AppState, name: string): { timer: Timer; reading: TimerReading | undefined } | null {
+  const wanted = fold(name);
   if (!wanted) return null;
-  const timer = s.timers.find((t) => fold(t.id.name) === wanted) ?? s.timers.find((t) => t.id.uuid === s.prefs.featuredTimer);
+  const timer = s.timers.find((t) => fold(t.id.name) === wanted) ?? s.timers.find((t) => t.id.uuid === name);
   return timer ? { timer, reading: s.timerReadings[timer.id.uuid] } : null;
+}
+
+/** The stage layout the first stage screen shows, if known. */
+export function selectStageLayout(s: AppState): ItemId | null {
+  return s.stageLayoutMap[0]?.layout ?? null;
+}
+
+/** Fold a name for loose matching: no case, accents or surrounding spaces. */
+export function foldName(v: string): string {
+  return fold(v);
 }
 
 /** Current time on the ProPresenter machine, estimated from the last clock update. */

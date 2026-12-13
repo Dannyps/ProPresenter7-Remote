@@ -18,9 +18,9 @@ export const en = {
   lock: {
     locked: "🔒 Locked",
     unlocked: "🔓 Unlocked",
-    lockedTitle: "Messages and timers are locked. Click to unlock.",
-    unlockedTitle: "Lock to avoid changing messages or timers by accident",
-    refused: "Locked: unlock to control messages and timers",
+    lockedTitle: "Messages, timers and the stage layout are locked. Click to unlock.",
+    unlockedTitle: "Lock to avoid changing messages, timers or the stage layout by accident",
+    refused: "Locked: unlock to control messages, timers and the stage layout",
   },
   banner: {
     title: "Can't reach ProPresenter.",
@@ -36,6 +36,7 @@ export const en = {
     hideAll: "Hiding all messages",
     timer: "Timer",
     updateTimer: "Saving the timer",
+    stageLayout: "Switching the stage layout",
   },
 
   live: {
@@ -112,6 +113,11 @@ export const en = {
     sendTitle: "Enter",
     clear: "Clear",
     sendAgain: "Send again",
+  },
+  stageLayout: {
+    label: "Stage layout",
+    screenLabel: (screen: string) => `Stage layout · ${screen}`,
+    none: "None",
   },
   messages: {
     panel: "Messages",

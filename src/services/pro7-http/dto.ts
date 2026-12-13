@@ -113,11 +113,22 @@ export interface PlaylistDto {
   items: PlaylistItemDto[];
 }
 
-/**
- * The spec gives playlist/current as a bare ID; other sources show it wrapped.
- * Accept either.
- */
-export type PlaylistCurrentDto = IdDto | { id: IdDto } | { playlist: IdDto | { id: IdDto } } | null;
+/** GET /v1/playlist/active: the playlists the presentation and announcement layers play from. */
+export interface PlaylistActiveDto {
+  presentation?: { playlist: IdDto | null } | null;
+  announcements?: { playlist: IdDto | null } | null;
+}
+
+/** GET /v1/stage/layouts entries. */
+export interface StageLayoutDto {
+  id: IdDto;
+}
+
+/** GET /v1/stage/layout_map entries. */
+export interface StageLayoutMapDto {
+  screen: IdDto;
+  layout: IdDto | null;
+}
 
 export interface LookDto {
   id?: IdDto;

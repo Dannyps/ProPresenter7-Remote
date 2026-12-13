@@ -16,7 +16,7 @@ import type {
   TimerDto,
   VersionDto,
 } from "../src/services/pro7-http/dto";
-import { buildMessages, buildPresentations, buildTimers, fakeUuid, LOOKS, MACROS } from "./fixtures";
+import { buildMessages, buildPresentations, buildTimers, fakeUuid, LOOKS, MACROS, STAGE_LAYOUTS } from "./fixtures";
 
 export const TOPICS = [
   "presentation/current",
@@ -27,9 +27,11 @@ export const TOPICS = [
   "timer/system_time",
   "stage/message",
   "messages",
-  "playlist/current",
+  "playlist/active",
   "look/current",
   "status/layers",
+  "stage/layout_map",
+  "timer/video_countdown",
 ] as const;
 export type MockTopic = (typeof TOPICS)[number];
 
@@ -104,6 +106,11 @@ export class MockEngine {
   private activeUuid: string | null;
   private slideIndex = 0;
   private stageMessage = "";
+  readonly stageScreens: IdDto[] = [{ uuid: fakeUuid("stagescreen0"), name: "Stage Screen", index: 0 }];
+  readonly stageLayouts: IdDto[] = STAGE_LAYOUTS.map((name, i) => ({ uuid: fakeUuid(`stagelayout${i}`), name, index: i }));
+  /** Layout UUID per stage screen UUID. */
+  private readonly layoutMap = new Map<string, string>();
+  private readonly startedAt: number;
   private readonly layers: Record<LayerName, boolean> = {
     audio: false,
     props: false,
@@ -129,6 +136,8 @@ export class MockEngine {
     }));
     this.looks = LOOKS.map((name, i) => ({ id: { uuid: fakeUuid(`look${i}`), name, index: i } }));
     this.currentLook = this.looks[0]!;
+    this.layoutMap.set(this.stageScreens[0]!.uuid, this.stageLayouts[0]!.uuid);
+    this.startedAt = this.now();
 
     const byName = (n: string) => this.presentations.find((p) => p.id?.name === n)!;
     const header = (name: string, index: number): PlaylistEntry => ({
@@ -171,7 +180,7 @@ export class MockEngine {
 
   start(): void {
     if (this.intervals.length) return;
-    this.intervals.push(setInterval(() => this.notify("timers/current", "timer/system_time"), this.tickMs));
+    this.intervals.push(setInterval(() => this.notify("timers/current", "timer/system_time", "timer/video_countdown"), this.tickMs));
     if (this.autoplayMs > 0) this.intervals.push(setInterval(() => this.autoplay(), this.autoplayMs));
   }
 
@@ -227,12 +236,25 @@ export class MockEngine {
         return this.stageMessage;
       case "messages":
         return this.messages;
-      case "playlist/current":
-        return this.playlist.id;
+      case "playlist/active":
+        return {
+          presentation: { playlist: this.playlist.id, item: null, playlist_item: null },
+          announcements: { playlist: null, item: null, playlist_item: null },
+        };
       case "look/current":
         return this.currentLook;
       case "status/layers":
         return { ...this.layers };
+      case "stage/layout_map":
+        return this.stageScreens.map((screen) => ({
+          screen,
+          layout: this.stageLayouts.find((l) => l.uuid === this.layoutMap.get(screen.uuid)) ?? null,
+        }));
+      case "timer/video_countdown": {
+        // A 3:30 clip that loops, so the countdown always moves.
+        const left = 210 - (Math.floor((this.now() - this.startedAt) / 1000) % 210);
+        return `0:${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      }
     }
   }
 
@@ -268,6 +290,10 @@ export class MockEngine {
 
   macroList(): MacroDto[] {
     return this.macros.map(({ id, color }) => ({ id, color }));
+  }
+
+  stageLayoutList(): { id: IdDto }[] {
+    return this.stageLayouts.map((id) => ({ id }));
   }
 
   lookList(): LookDto[] {
@@ -382,6 +408,19 @@ export class MockEngine {
       ...(b.elapsed ? { elapsed: b.elapsed } : {}),
     };
     this.notify("timers", "timers/current");
+  }
+
+  /** The layout a stage screen shows (GET /v1/stage/screen/{id}/layout). */
+  stageScreenLayout(screenId: string): IdDto | null {
+    const screen = findById(this.stageScreens, screenId, (x) => x);
+    return this.stageLayouts.find((l) => l.uuid === this.layoutMap.get(screen.uuid)) ?? null;
+  }
+
+  setStageLayout(screenId: string, layoutId: string): void {
+    const screen = findById(this.stageScreens, screenId, (x) => x);
+    const layout = findById(this.stageLayouts, layoutId, (x) => x);
+    this.layoutMap.set(screen.uuid, layout.uuid);
+    this.notify("stage/layout_map");
   }
 
   setStageMessage(text: string): void {

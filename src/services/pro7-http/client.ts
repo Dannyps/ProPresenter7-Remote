@@ -5,6 +5,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number | null,
     readonly path: string,
+    /** The response body of an HTTP error, which ProPresenter uses for details. */
+    readonly body?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -58,7 +60,8 @@ export class ApiClient {
       if (!streaming) signal?.removeEventListener("abort", onAbort);
     }
     if (!res.ok) {
-      throw new ApiError(`${path}: HTTP ${res.status}`, res.status, path);
+      const body = await res.text().catch(() => "");
+      throw new ApiError(`${path}: HTTP ${res.status}`, res.status, path, body);
     }
     return res;
   }

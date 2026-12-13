@@ -181,20 +181,24 @@ describe("mappers", () => {
         { id: { uuid: "a", name: "A", index: 0 }, time: "-00:00:05", is_active: true },
         { id: { uuid: "b", name: "B", index: 1 }, time: "garbage" },
         { id: { uuid: "c", name: "C", index: 2 }, time: "00:10:00", state: "running" },
+        { id: { uuid: "d", name: "D", index: 3 }, time: "-00:00:03", state: "overrunning" },
+        { id: { uuid: "e", name: "E", index: 4 }, time: "05:05:00", state: "stopped" },
       ],
       42,
     );
     expect(readings).toEqual([
       { uuid: "a", ms: -5000, running: true, at: 42 },
       { uuid: "c", ms: 600_000, running: true, at: 42 },
+      { uuid: "d", ms: -3000, running: true, at: 42 },
+      { uuid: "e", ms: 18_300_000, running: false, at: 42 },
     ]);
   });
 
-  it("finds the playlist UUID in any of the shapes seen", () => {
-    expect(map.playlistCurrentUuid({ uuid: "x", name: "n", index: 0 })).toBe("x");
-    expect(map.playlistCurrentUuid({ id: { uuid: "y" } })).toBe("y");
-    expect(map.playlistCurrentUuid({ playlist: { id: { uuid: "z" } } })).toBe("z");
-    expect(map.playlistCurrentUuid(null)).toBeNull();
+  it("finds the presentation playlist UUID in playlist/active", () => {
+    expect(map.activePlaylistUuid({ presentation: { playlist: { uuid: "x", name: "n", index: 0 } } })).toBe("x");
+    expect(map.activePlaylistUuid({ presentation: { playlist: { id: { uuid: "y" } } } })).toBe("y");
+    expect(map.activePlaylistUuid({ presentation: { playlist: null }, announcements: { playlist: { uuid: "a" } } })).toBeNull();
+    expect(map.activePlaylistUuid(null)).toBeNull();
   });
 
   it("tolerates the spec's misspelt layer name and empty slide status", () => {
@@ -287,5 +291,21 @@ describe("config", () => {
   });
   it("survives corrupt storage", () => {
     expect(loadConfig("", { getItem: () => "{nope" }).service).toBe("pro7-http");
+  });
+});
+
+describe("stage layout command", () => {
+  it("sets a screen's layout with GET /v1/stage/screen/{id}/layout/{layout_id}", async () => {
+    const { Pro7HttpService } = await import("../src/services/pro7-http");
+    const calls: [string, string | undefined][] = [];
+    const service = new Pro7HttpService({
+      baseUrl: "http://pp.invalid",
+      fetch: async (input, init) => {
+        calls.push([input, init?.method]);
+        return new Response(null, { status: 204 });
+      },
+    });
+    await service.setStageLayout("screen 1", "Oração + MC");
+    expect(calls).toEqual([["http://pp.invalid/v1/stage/screen/screen%201/layout/Ora%C3%A7%C3%A3o%20%2B%20MC", "GET"]]);
   });
 });

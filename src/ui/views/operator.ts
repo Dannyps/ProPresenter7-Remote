@@ -11,7 +11,7 @@ import { connectionBanner } from "./shared";
 
 /**
  * Everything ProPresenter is doing, read-only, plus the one thing this app
- * controls: audience messages and the stage message.
+ * controls: audience messages, the stage message and the stage layout.
  */
 export function operatorView(ctx: UiContext, links: HeaderLinks): HTMLElement {
   return h(
