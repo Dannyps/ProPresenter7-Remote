@@ -79,3 +79,34 @@ export function countdownEndsAt(reading: TimerReading, timer: Timer | undefined)
   if (!countsDown(timer) || !reading.running) return null;
   return reading.at + reading.ms;
 }
+
+/**
+ * Read a duration typed by a person, in seconds: "5" (minutes), "4:30"
+ * (minutes:seconds) or "1:05:00" (hours:minutes:seconds). Null if it isn't one.
+ */
+export function parseDurationInput(value: string): number | null {
+  const v = value.trim();
+  if (/^\d+([.,]\d+)?$/.test(v)) return Math.round(Number(v.replace(",", ".")) * 60);
+  const m = /^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/.exec(v);
+  if (!m) return null;
+  const [, a = "0", b = "0", c] = m;
+  return c === undefined ? Number(a) * 60 + Number(b) : (Number(a) * 60 + Number(b)) * 60 + Number(c);
+}
+
+/** Seconds as the edit form shows them: "m:ss", or "h:mm:ss" from an hour up. */
+export function formatDurationInput(sec: number): string {
+  return formatDuration(Math.max(0, Math.round(sec)) * 1000, { roundUp: false });
+}
+
+/** "HH:MM" (as <input type="time"> gives it) to seconds after midnight. */
+export function parseTimeOfDay(value: string): number | null {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value.trim());
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : null;
+}
+
+/** Seconds after midnight to "HH:MM" for <input type="time">. */
+export function formatTimeOfDay(sec: number): string {
+  const s = ((Math.round(sec) % 86400) + 86400) % 86400;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}`;
+}

@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { countdownEndsAt, formatDuration, parseClockString, timerLevel, timerValueAt } from "../src/domain/time";
+import {
+  countdownEndsAt,
+  formatDuration,
+  formatDurationInput,
+  formatTimeOfDay,
+  parseClockString,
+  parseDurationInput,
+  parseTimeOfDay,
+  timerLevel,
+  timerValueAt,
+} from "../src/domain/time";
 import { cssColor, findSlide, firstLine } from "../src/domain/presentation";
 import type { Timer } from "../src/domain/models";
 import { readJsonStream, splitFrames } from "../src/services/pro7-http/stream";
@@ -9,6 +19,7 @@ import { bindService, createAppStore, selectFeaturedTimer, selectLiveSlide } fro
 import { Emitter } from "../src/lib/emitter";
 import type { ProPresenterService, ServiceEvents } from "../src/domain/service";
 import { apiBase, loadConfig } from "../src/config";
+import { previewMessage } from "../src/ui/components/messages";
 
 const countdown: Timer = { id: { uuid: "t", name: "Pregação", index: 0 }, kind: "countdown", allowsOverrun: true, durationSec: 60 };
 const elapsed: Timer = { ...countdown, kind: "elapsed" };
@@ -70,6 +81,32 @@ describe("timer interpolation and levels", () => {
   });
 });
 
+describe("timer edit inputs", () => {
+  it("reads durations the way people type them", () => {
+    expect(parseDurationInput("5")).toBe(300);
+    expect(parseDurationInput("1,5")).toBe(90);
+    expect(parseDurationInput("4:30")).toBe(270);
+    expect(parseDurationInput("1:05:00")).toBe(3900);
+    expect(parseDurationInput("4:75")).toBeNull();
+    expect(parseDurationInput("soon")).toBeNull();
+    expect(formatDurationInput(270)).toBe("4:30");
+    expect(formatDurationInput(3900)).toBe("1:05:00");
+  });
+  it("reads and writes times of day", () => {
+    expect(parseTimeOfDay("19:30")).toBe(70200);
+    expect(parseTimeOfDay("24:00")).toBeNull();
+    expect(formatTimeOfDay(70200)).toBe("19:30");
+    expect(formatTimeOfDay(-60)).toBe("23:59");
+  });
+});
+
+describe("message preview", () => {
+  it("fills tokens and leaves unfilled ones visible", () => {
+    expect(previewMessage("Car {Plate}, please move", { Plate: " AA-00-BB " })).toBe("Car AA-00-BB, please move");
+    expect(previewMessage("Car {Plate} at {Time}", { Plate: "" })).toBe("Car {Plate} at {Time}");
+  });
+});
+
 describe("stream framing", () => {
   it("splits on CRLF CRLF and keeps the remainder", () => {
     expect(splitFrames('{"a":1}\r\n\r\n{"b":2}\r\n\r\n{"c"')).toEqual({ frames: ['{"a":1}', '{"b":2}'], rest: '{"c"' });
@@ -98,6 +135,20 @@ describe("stream framing", () => {
     for await (const doc of readJsonStream(body, bad)) out.push(doc);
     expect(out).toEqual([{ ok: 1 }, { ok: 2 }]);
     expect(bad).toHaveBeenCalledOnce();
+  });
+});
+
+describe("timer mapping", () => {
+  it("normalises countdown-to-time to 24-hour seconds and round-trips edits", () => {
+    const id = { uuid: "t", name: "T", index: 0 };
+    expect(map.mapTimer({ id, allows_overrun: false, count_down_to_time: { time_of_day: 7 * 3600, period: "pm" } }).targetTimeSec).toBe(19 * 3600);
+    expect(map.mapTimer({ id, allows_overrun: false, count_down_to_time: { time_of_day: 12 * 3600, period: "am" } }).targetTimeSec).toBe(0);
+    expect(map.mapTimer({ id, allows_overrun: true, elapsed: { start_time: 60 } })).toMatchObject({ elapsedStartSec: 60, elapsedEndSec: null });
+    expect(map.timerEditDto("t", { kind: "countdown", name: "N", allowsOverrun: true, durationSec: 300.4 })).toEqual({
+      id: { uuid: "t", name: "N", index: 0 },
+      allows_overrun: true,
+      countdown: { duration: 300 },
+    });
   });
 });
 

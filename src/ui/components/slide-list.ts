@@ -47,9 +47,8 @@ export function slideList(ctx: UiContext): HTMLElement {
                 "li",
                 null,
                 h(
-                  "button",
+                  "div",
                   {
-                    type: "button",
                     class: { slide: true, disabled: !s.enabled },
                     title: s.notes ? t.slides.notesTitle(s.notes) : "",
                     style: s.color ? { "--slide": cssColor(s.color) ?? "" } : undefined,
@@ -64,7 +63,6 @@ export function slideList(ctx: UiContext): HTMLElement {
                   ),
                 ),
               );
-              row.firstElementChild!.addEventListener("click", () => void ctx.actions.triggerSlide(p.id.uuid, s.index));
               rows.set(s.index, row);
               return row;
             }),

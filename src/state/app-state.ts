@@ -7,8 +7,6 @@ import type {
   HostInfo,
   ItemId,
   LayerStatus,
-  Look,
-  Macro,
   Message,
   Playlist,
   Presentation,
@@ -44,13 +42,11 @@ export interface AppState {
   stageMessage: string;
   messages: Message[];
   playlist: Playlist | null;
-  macros: Macro[];
-  looks: Look[];
   currentLook: ItemId | null;
   layers: LayerStatus;
   clock: ServerClock | null;
   prefs: Preferences;
-  /** Operator lock: when true, every command is refused locally. */
+  /** Operator lock: when true, sending messages is refused locally. */
   locked: boolean;
 }
 
@@ -75,8 +71,6 @@ export function initialState(prefs: Partial<Preferences> = {}, locked = false): 
     stageMessage: "",
     messages: [],
     playlist: null,
-    macros: [],
-    looks: [],
     currentLook: null,
     layers: {},
     clock: null,
@@ -106,8 +100,6 @@ export const reducers: Reducers = {
   stageMessage: (stageMessage) => ({ stageMessage }),
   messages: (messages) => ({ messages }),
   playlist: (playlist) => ({ playlist }),
-  macros: (macros) => ({ macros }),
-  looks: (looks) => ({ looks }),
   currentLook: (currentLook) => ({ currentLook }),
   layers: (layers) => ({ layers }),
   clock: (clock) => ({ clock }),

@@ -104,6 +104,7 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
     ],
     ["GET", /^\/v1\/clear\/layer\/([^/]+)$/, ([, layer]) => (engine.clearLayer(layer!), empty())],
     ["GET", /^\/v1\/timer\/([^/]+)\/(start|stop|reset)$/, ([, id, op]) => (engine.timerOp(id!, op!), empty())],
+    ["PUT", /^\/v1\/timer\/([^/]+)$/, async ([, id], req) => (engine.updateTimer(id!, await readJson(req)), empty())],
     [
       "PUT",
       /^\/v1\/stage\/message$/,

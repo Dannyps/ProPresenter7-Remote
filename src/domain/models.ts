@@ -77,7 +77,19 @@ export interface Timer {
   allowsOverrun: boolean;
   /** Countdown length, for kind "countdown". */
   durationSec?: number;
+  /** Target time of day in seconds after midnight (24-hour), for kind "countdownToTime". */
+  targetTimeSec?: number;
+  /** Where an elapsed timer starts counting from, and where it stops (null: no end). */
+  elapsedStartSec?: number;
+  elapsedEndSec?: number | null;
 }
+
+/** A timer's new configuration, as edited in the app. */
+export type TimerEdit = { name: string; allowsOverrun: boolean } & (
+  | { kind: "countdown"; durationSec: number }
+  | { kind: "countdownToTime"; targetTimeSec: number }
+  | { kind: "elapsed"; startSec: number; endSec: number | null }
+);
 
 /**
  * A timer's value as reported by ProPresenter at a moment in time. `ms` is the
@@ -117,15 +129,6 @@ export interface PlaylistItem {
 export interface Playlist {
   id: ItemId;
   items: PlaylistItem[];
-}
-
-export interface Macro {
-  id: ItemId;
-  color: Rgba | null;
-}
-
-export interface Look {
-  id: ItemId;
 }
 
 export const LAYERS = ["slide", "media", "props", "messages", "announcements", "video_input", "audio"] as const;

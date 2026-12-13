@@ -3,13 +3,21 @@
 An operator dashboard and stage confidence monitor for ProPresenter, built on
 ProPresenter's official network API (version 7.9 and later).
 
-- **Operator view:** live and next slide with notes, the full slide list (click to
-  go live, filter, thumbnails), previous/next, per-layer clear, every timer with
-  start/pause/reset, a large featured timer that turns amber, then red, then
-  pulses on overrun, the stage message, audience messages with their text
-  fields, the playlist, macros and looks. Keyboard: `→`/`Space` next, `←` previous,
-  `Esc` clears the slide layer. A **lock** button makes the page read-only so
-  nothing gets triggered by accident mid-service.
+- **Operator view:** it shows everything ProPresenter is doing, but it only
+  *controls* messages and timers.
+  - Read-only: live and next slide with notes, the slide list (filter,
+    thumbnails), which layers are on screen, the current look, and the playlist
+    with the live item highlighted. Slides, layers, playlist items, macros and
+    looks cannot be triggered from here, by design.
+  - Messages: every audience message with its text fields, a live preview,
+    Show/Hide, **Hide all**, and an indicator for whether a message is on screen.
+    The stage message too, with recently sent ones for reuse.
+  - Timers: start/pause/reset, and ✎ to edit one: its name, its type, the
+    countdown length (with ±1 min), the target time, the elapsed start/end, and
+    whether it overruns. The featured timer is large and turns amber, then red,
+    then pulses on overrun.
+  - A **lock** button blocks every command, so nothing changes by accident
+    mid-service.
 - **Stage view** (`?mode=stage`): fullscreen, large type. Shows current and next
   text, the featured timer, the clock and the stage message. Double-click or
   `F` for fullscreen; keeps the screen awake.

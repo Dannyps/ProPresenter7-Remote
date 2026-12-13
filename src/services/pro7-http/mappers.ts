@@ -6,8 +6,6 @@ import type {
   HostInfo,
   ItemId,
   LayerStatus,
-  Look,
-  Macro,
   Message,
   MessageToken,
   Playlist,
@@ -18,6 +16,7 @@ import type {
   SlideStatus,
   SlideText,
   Timer,
+  TimerEdit,
   TimerReading,
 } from "../../domain/models";
 import { LAYERS } from "../../domain/models";
@@ -27,7 +26,6 @@ import type {
   IdDto,
   LayersDto,
   LookDto,
-  MacroDto,
   MessageDto,
   MessageTokenDto,
   PlaylistCurrentDto,
@@ -105,8 +103,18 @@ export function mapSlideStatus(dto: SlideStatusDto | null): SlideStatus {
 export function mapTimer(dto: TimerDto): Timer {
   const base = { id: mapId(dto.id), allowsOverrun: !!dto.allows_overrun };
   if (dto.countdown) return { ...base, kind: "countdown", durationSec: dto.countdown.duration };
-  if (dto.count_down_to_time) return { ...base, kind: "countdownToTime" };
-  if (dto.elapsed) return { ...base, kind: "elapsed" };
+  if (dto.count_down_to_time) {
+    const { time_of_day, period } = dto.count_down_to_time;
+    // ProPresenter may report a 12-hour time with an am/pm period; keep 24-hour seconds.
+    const half = 12 * 3600;
+    let sec = time_of_day % (2 * half);
+    if (period === "pm" && sec < half) sec += half;
+    if (period === "am" && sec >= half) sec -= half;
+    return { ...base, kind: "countdownToTime", targetTimeSec: sec };
+  }
+  if (dto.elapsed) {
+    return { ...base, kind: "elapsed", elapsedStartSec: dto.elapsed.start_time ?? 0, elapsedEndSec: dto.elapsed.end_time ?? null };
+  }
   return { ...base, kind: "unknown" };
 }
 
@@ -161,14 +169,6 @@ export function playlistCurrentUuid(dto: PlaylistCurrentDto | unknown): string |
   return null;
 }
 
-export function mapMacros(dto: MacroDto[] | null): Macro[] {
-  return Array.isArray(dto) ? dto.map((m) => ({ id: mapId(m.id), color: mapColor(m.color) })) : [];
-}
-
-export function mapLooks(dto: LookDto[] | null): Look[] {
-  return Array.isArray(dto) ? dto.filter((l) => l.id?.uuid).map((l) => ({ id: mapId(l.id) })) : [];
-}
-
 export function mapCurrentLook(dto: LookDto | null): ItemId | null {
   return dto?.id?.uuid ? mapId(dto.id) : null;
 }
@@ -183,4 +183,17 @@ export function mapLayers(dto: LayersDto | null): LayerStatus {
   // The 7.9 spec misspells "messages" as "messaages" in one place.
   if (out.messages === undefined && typeof dto.messaages === "boolean") out.messages = dto.messaages;
   return out;
+}
+
+/** The PUT /v1/timer/{id} body for an edit. */
+export function timerEditDto(uuid: string, edit: TimerEdit): TimerDto {
+  const base: TimerDto = { id: { uuid, name: edit.name, index: 0 }, allows_overrun: edit.allowsOverrun };
+  switch (edit.kind) {
+    case "countdown":
+      return { ...base, countdown: { duration: Math.round(edit.durationSec) } };
+    case "countdownToTime":
+      return { ...base, count_down_to_time: { time_of_day: Math.round(edit.targetTimeSec), period: "24_hour" } };
+    case "elapsed":
+      return { ...base, elapsed: { start_time: Math.round(edit.startSec), end_time: edit.endSec === null ? null : Math.round(edit.endSec) } };
+  }
 }

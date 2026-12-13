@@ -3,16 +3,17 @@ import { h } from "../dom";
 import { header, type HeaderLinks } from "../components/header";
 import { livePanel } from "../components/live";
 import { messagesPanel, stageMessagePanel } from "../components/messages";
-import { playlistPanel, quickPanel } from "../components/playlist";
+import { playlistPanel } from "../components/playlist";
 import { slideList } from "../components/slide-list";
 import { timersPanel } from "../components/timers";
-import { transport } from "../components/transport";
-import { bindKeyboard } from "../keyboard";
+import { onScreen } from "../components/on-screen";
 import { connectionBanner } from "./shared";
 
-/** The full control surface. */
+/**
+ * Everything ProPresenter is doing, read-only, plus the one thing this app
+ * controls: audience messages and the stage message.
+ */
 export function operatorView(ctx: UiContext, links: HeaderLinks): HTMLElement {
-  ctx.scope.add(bindKeyboard(ctx.actions));
   return h(
     "div",
     { class: "app operator" },
@@ -21,16 +22,14 @@ export function operatorView(ctx: UiContext, links: HeaderLinks): HTMLElement {
     h(
       "main",
       { class: "grid" },
-      h("div", { class: "col col-live" }, livePanel(ctx), transport(ctx)),
+      h("div", { class: "col col-live" }, livePanel(ctx), onScreen(ctx), messagesPanel(ctx)),
       h("div", { class: "col col-slides" }, slideList(ctx)),
       h(
         "div",
         { class: "col col-side" },
-        timersPanel(ctx),
         stageMessagePanel(ctx),
-        messagesPanel(ctx),
+        timersPanel(ctx),
         playlistPanel(ctx),
-        quickPanel(ctx),
       ),
     ),
   );

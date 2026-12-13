@@ -4,14 +4,13 @@
  * one long-lived POST /v1/status/updates stream that multiplexes the topics
  * below. On any failure it reconnects with exponential backoff and resyncs.
  */
-import type { HostInfo, Layer } from "../../domain/models";
+import type { HostInfo, TimerEdit } from "../../domain/models";
 import type { ProPresenterService, ServiceEvents, TimerOperation } from "../../domain/service";
 import { Emitter } from "../../lib/emitter";
 import { ApiClient, type FetchLike, seg } from "./client";
 import type {
   LayersDto,
   LookDto,
-  MacroDto,
   MessageDto,
   PlaylistDto,
   PresentationCurrentDto,
@@ -41,7 +40,6 @@ export const STREAM_TOPICS = [
 type Topic = (typeof STREAM_TOPICS)[number];
 
 const STALL_MS = 20_000;
-const VISUAL_LAYERS: Layer[] = ["slide", "media", "props", "messages", "announcements", "video_input"];
 
 export interface Pro7HttpOptions {
   /** e.g. "http://192.168.1.20:50001", or "" to use the page's own origin through a proxy. */
@@ -179,15 +177,12 @@ export class Pro7HttpService implements ProPresenterService {
    * lack some endpoints); the stream fills in whatever it can afterwards.
    */
   private async initialSync(signal: AbortSignal): Promise<void> {
-    const topicLoads = STREAM_TOPICS.map(async (topic) => {
-      const data = await this.api.getJson<unknown>(`/v1/${topic}`, signal);
-      this.dispatch(topic, data);
-    });
-    const listLoads = [
-      this.api.getJson<MacroDto[]>("/v1/macros", signal).then((d) => this.events.emit("macros", map.mapMacros(d))),
-      this.api.getJson<LookDto[]>("/v1/looks", signal).then((d) => this.events.emit("looks", map.mapLooks(d))),
-    ];
-    const results = await Promise.allSettled([...topicLoads, ...listLoads]);
+    const results = await Promise.allSettled(
+      STREAM_TOPICS.map(async (topic) => {
+        const data = await this.api.getJson<unknown>(`/v1/${topic}`, signal);
+        this.dispatch(topic, data);
+      }),
+    );
     if (signal.aborted) throw new Error("aborted");
     for (const r of results) {
       if (r.status === "rejected") console.warn("Initial sync:", r.reason);
@@ -285,21 +280,15 @@ export class Pro7HttpService implements ProPresenterService {
     setTimeout(() => old.forEach((p) => p.then(URL.revokeObjectURL, () => {})), 10_000);
   }
 
-  // ---- commands ----------------------------------------------------------
-
-  next = () => this.api.send("/v1/trigger/next");
-  previous = () => this.api.send("/v1/trigger/previous");
-
-  triggerSlide = (presentationUuid: string, index: number) =>
-    this.api.send(`/v1/presentation/${seg(presentationUuid)}/trigger/${index}`);
-
-  clearLayer = (layer: Layer) => this.api.send(`/v1/clear/layer/${layer}`);
-
-  clearAll = async () => {
-    await Promise.all(VISUAL_LAYERS.map((l) => this.clearLayer(l)));
-  };
+  // ---- commands (messages and timers only) --------------------------------
 
   timer = (uuid: string, operation: TimerOperation) => this.api.send(`/v1/timer/${seg(uuid)}/${operation}`);
+
+  updateTimer = async (uuid: string, edit: TimerEdit) => {
+    await this.api.send(`/v1/timer/${seg(uuid)}`, "PUT", map.timerEditDto(uuid, edit));
+    // Not every ProPresenter version pushes "timers" after an edit; fetch it so the list is current.
+    this.dispatch("timers", await this.api.getJson<unknown>("/v1/timers"));
+  };
 
   setStageMessage = (text: string) => this.api.send("/v1/stage/message", "PUT", text);
   clearStageMessage = () => this.api.send("/v1/stage/message", "DELETE");
@@ -311,11 +300,7 @@ export class Pro7HttpService implements ProPresenterService {
       Object.entries(tokenValues).map(([name, text]) => ({ name, text: { text } })),
     );
   clearMessage = (uuid: string) => this.api.send(`/v1/message/${seg(uuid)}/clear`);
-
-  triggerPlaylistItem = (playlistUuid: string, itemUuid: string) =>
-    this.api.send(`/v1/trigger/playlist/${seg(playlistUuid)}/${seg(itemUuid)}/0`);
-  triggerMacro = (uuid: string) => this.api.send(`/v1/macro/${seg(uuid)}/trigger`);
-  triggerLook = (uuid: string) => this.api.send(`/v1/look/${seg(uuid)}/trigger`);
+  clearAllMessages = () => this.api.send("/v1/clear/layer/messages");
 
   /** The playlist currently shown, for diagnostics. */
   get currentPlaylistUuid(): string | null {

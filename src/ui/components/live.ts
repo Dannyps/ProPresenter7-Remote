@@ -70,15 +70,11 @@ export function livePanel(ctx: UiContext): HTMLElement {
     replace(
       strip,
       presentation.groups.map((g) => {
-        const first = g.slides[0];
-        const seg = h("button", {
-          type: "button",
+        return h("div", {
           class: "strip-seg",
           title: g.name,
           style: { "flex-grow": String(Math.max(1, g.slides.length)), "--seg": cssColor(g.color) ?? "var(--muted)" },
         });
-        if (first) seg.addEventListener("click", () => void ctx.actions.triggerSlide(presentation.id.uuid, first.index));
-        return seg;
       }),
       index >= 0 ? h("div", { class: "strip-marker", style: { left: `${((index + 0.5) / presentation.slideCount) * 100}%` } }) : null,
     );

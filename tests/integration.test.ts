@@ -53,19 +53,17 @@ describe("Pro7HttpService against the mock", () => {
     expect(s.timers.map((t) => t.kind)).toEqual(["countdown", "countdown", "countdownToTime", "elapsed"]);
     expect(Object.keys(s.timerReadings)).toHaveLength(4);
     expect(s.playlist?.items.length).toBeGreaterThan(3);
-    expect(s.macros.length).toBe(4);
-    expect(s.looks.length).toBe(3);
     expect(s.currentLook?.name).toBe("Normal");
     expect(s.messages.length).toBe(3);
     expect(s.clock).not.toBeNull();
   });
 
-  it("follows slide changes pushed through the stream, across presentations", async () => {
-    const { service, store, server } = await setup();
-    await service.next();
+  it("follows slide changes made in ProPresenter, across presentations", async () => {
+    const { store, server } = await setup();
+    server.engine.next();
     await waitFor(store, (s) => selectLiveSlide(s)?.slide.index === 1);
     const target = server.engine.presentations.find((p) => p.id?.name === "Pregação")!;
-    await service.triggerSlide(target.id!.uuid, 2);
+    server.engine.trigger(target.id!.uuid, 2);
     // Index and status/slide arrive as separate frames; wait for both.
     const s = await waitFor(
       store,
@@ -85,7 +83,20 @@ describe("Pro7HttpService against the mock", () => {
     await waitFor(store, (s) => s.timerReadings[uuid]?.running === true);
   });
 
-  it("sets and clears the stage message, shows messages, clears layers, switches looks", async () => {
+  it("edits timers", async () => {
+    const { service, store, server } = await setup();
+    const uuid = store.get().timers[1]!.id.uuid;
+    await service.updateTimer(uuid, { kind: "countdown", name: "Louvor longo", allowsOverrun: false, durationSec: 25 * 60 });
+    await waitFor(store, (s) => s.timers[1]?.durationSec === 25 * 60 && s.timers[1].id.name === "Louvor longo" && !s.timers[1].allowsOverrun);
+    await service.updateTimer(uuid, { kind: "countdownToTime", name: "Louvor longo", allowsOverrun: true, targetTimeSec: 19 * 3600 + 30 * 60 });
+    await waitFor(store, (s) => s.timers[1]?.kind === "countdownToTime" && s.timers[1].targetTimeSec === 19 * 3600 + 30 * 60);
+    await service.updateTimer(uuid, { kind: "elapsed", name: "Louvor longo", allowsOverrun: true, startSec: 60, endSec: null });
+    const s = await waitFor(store, (st) => st.timers[1]?.kind === "elapsed");
+    expect(s.timers[1]).toMatchObject({ elapsedStartSec: 60, elapsedEndSec: null });
+    expect(server.engine.topic("timers")).toHaveLength(4);
+  });
+
+  it("sets and clears the stage message, shows and hides messages", async () => {
     const { service, store } = await setup();
     await service.setStageMessage("Mais 5 minutos");
     await waitFor(store, (s) => s.stageMessage === "Mais 5 minutos");
@@ -98,23 +109,20 @@ describe("Pro7HttpService against the mock", () => {
     await service.clearMessage(msg.id.uuid);
     await waitFor(store, (s) => s.layers.messages === false);
 
-    await service.clearLayer("slide");
-    await waitFor(store, (s) => s.layers.slide === false && s.slideStatus.current === null);
-
-    const look = store.get().looks[2]!;
-    await service.triggerLook(look.id.uuid);
-    await waitFor(store, (s) => s.currentLook?.uuid === look.id.uuid);
+    await service.triggerMessage(msg.id.uuid, { Matrícula: "X" });
+    await waitFor(store, (s) => s.layers.messages === true);
+    await service.clearAllMessages();
+    await waitFor(store, (s) => s.layers.messages === false);
   });
 
-  it("triggers playlist items and macros", async () => {
-    const { service, store } = await setup();
+  it("follows playlist and look changes made in ProPresenter", async () => {
+    const { store, server } = await setup();
     const pl = store.get().playlist!;
     const item = pl.items.find((i) => i.id.name === "Holy, Holy, Holy")!;
-    await service.triggerPlaylistItem(pl.id.uuid, item.id.uuid);
+    server.engine.triggerPlaylistItem(pl.id.uuid, item.id.uuid, 0);
     await waitFor(store, (s) => s.presentation?.id.name === "Holy, Holy, Holy");
-    const macro = store.get().macros.find((m) => m.id.name === "Pregação")!;
-    await service.triggerMacro(macro.id.uuid);
-    await waitFor(store, (s) => s.presentation?.id.name === "Pregação");
+    server.engine.clearLayer("slide");
+    await waitFor(store, (s) => s.layers.slide === false && s.slideStatus.current === null);
   });
 
   it("serves thumbnails", async () => {
@@ -127,7 +135,8 @@ describe("Pro7HttpService against the mock", () => {
 
   it("surfaces command errors", async () => {
     const { service } = await setup();
-    await expect(service.triggerSlide("no-such-presentation", 0)).rejects.toThrow(/HTTP 404/);
+    await expect(service.triggerMessage("no-such-message", {})).rejects.toThrow(/HTTP 404/);
+    await expect(service.timer("no-such-timer", "start")).rejects.toThrow(/HTTP 404/);
   });
 
   it("reconnects and resyncs after ProPresenter restarts", async () => {
@@ -161,8 +170,8 @@ describe("in-page demo transport", () => {
     cleanups.push(bindService(store, service));
     service.connect();
     await waitFor(store, (s) => s.connection.status === "connected" && !!s.presentation);
-    await service.next();
-    await waitFor(store, (s) => selectLiveSlide(s)?.slide.index === 1);
+    await service.setStageMessage("demo");
+    await waitFor(store, (s) => s.stageMessage === "demo");
     expect(engine.subscriberCount).toBe(1);
     service.disconnect();
     await new Promise((r) => setTimeout(r, 50));

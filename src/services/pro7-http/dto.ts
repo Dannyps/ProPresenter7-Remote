@@ -119,11 +119,6 @@ export interface PlaylistDto {
  */
 export type PlaylistCurrentDto = IdDto | { id: IdDto } | { playlist: IdDto | { id: IdDto } } | null;
 
-export interface MacroDto {
-  id: IdDto;
-  color?: ColorDto | null;
-}
-
 export interface LookDto {
   id?: IdDto;
 }

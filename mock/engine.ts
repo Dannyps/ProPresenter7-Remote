@@ -5,9 +5,9 @@
  * can be developed and tested against it. Runs in Node and in the browser.
  */
 import type {
+  ColorDto,
   IdDto,
   LookDto,
-  MacroDto,
   MessageDto,
   PlaylistDto,
   PresentationDto,
@@ -55,6 +55,12 @@ interface PlaylistEntry {
   id: IdDto;
   type: "header" | "presentation";
   presentationUuid?: string;
+}
+
+/** Macros as the API lists them. The app no longer uses them; the mock still simulates them. */
+interface MacroDto {
+  id: IdDto;
+  color?: ColorDto | null;
 }
 
 const LAYER_NAMES = ["audio", "props", "messages", "announcements", "slide", "media", "video_input"] as const;
@@ -356,6 +362,28 @@ export class MockEngine {
     this.notify("timers/current");
   }
 
+  /** PUT /v1/timer/{id}: replace the timer's configuration, keeping its run state. */
+  updateTimer(id: string, body: unknown): void {
+    const t = findById(this.timers, id, (x) => x.dto.id);
+    if (typeof body !== "object" || body === null) throw new EngineError(400, "Expected a timer object");
+    const b = body as Partial<TimerDto>;
+    if (typeof b.allows_overrun !== "boolean") throw new EngineError(400, "allows_overrun is required");
+    const kinds = [b.countdown, b.count_down_to_time, b.elapsed].filter(Boolean);
+    if (kinds.length !== 1) throw new EngineError(400, "Expected exactly one of countdown, count_down_to_time, elapsed");
+    if (b.countdown && !(Number.isInteger(b.countdown.duration) && b.countdown.duration >= 0)) {
+      throw new EngineError(400, "countdown.duration must be a non-negative integer");
+    }
+    const name = typeof b.id?.name === "string" && b.id.name.trim() ? b.id.name.trim() : t.dto.id.name;
+    t.dto = {
+      id: { ...t.dto.id, name },
+      allows_overrun: b.allows_overrun,
+      ...(b.countdown ? { countdown: b.countdown } : {}),
+      ...(b.count_down_to_time ? { count_down_to_time: b.count_down_to_time } : {}),
+      ...(b.elapsed ? { elapsed: b.elapsed } : {}),
+    };
+    this.notify("timers", "timers/current");
+  }
+
   setStageMessage(text: string): void {
     this.stageMessage = text;
     this.notify("stage/message");
@@ -487,7 +515,10 @@ export class MockEngine {
       if (target < now - 12 * 3600 * 1000) target += 24 * 3600 * 1000;
       ms = target - now;
     } else {
-      ms = ran;
+      const start = (t.dto.elapsed?.start_time ?? 0) * 1000;
+      const end = t.dto.elapsed?.end_time;
+      ms = start + ran;
+      if (typeof end === "number" && !t.dto.allows_overrun) ms = Math.min(ms, end * 1000);
     }
     if (!t.dto.allows_overrun && ms < 0) ms = 0;
     return { id: t.dto.id, time: formatWireTime(ms), is_active: t.running };

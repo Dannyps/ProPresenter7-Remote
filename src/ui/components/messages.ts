@@ -1,3 +1,4 @@
+import type { Message } from "../../domain/models";
 import { t } from "../../i18n";
 import type { UiContext } from "../context";
 import { button, h, panel, replace } from "../dom";
@@ -39,7 +40,6 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
       e.preventDefault();
       void send(input.value);
     }
-    e.stopPropagation();
   });
 
   ctx.scope.add(
@@ -72,46 +72,112 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
   );
 }
 
-/** Audience messages with inputs for their text tokens. */
+/** The message text with {Token} placeholders filled from the given values (unfilled ones stay as they are). */
+export function previewMessage(template: string, values: Record<string, string>): string {
+  return template.replace(/\{([^{}]+)\}/g, (whole, name: string) => values[name]?.trim() || whole);
+}
+
+/**
+ * Audience messages: each one with fields for its text tokens, a live preview,
+ * and Show/Hide. ProPresenter only says whether *any* message is on screen, so
+ * which one was shown is remembered locally.
+ */
 export function messagesPanel(ctx: UiContext): HTMLElement {
   const { store, actions } = ctx;
-  const list = h("div", { class: "messages stack" });
+  const list = h("div", { class: "messages" });
+  const status = h("span", { class: "on-air" });
+  const hideAll = button(t.messages.hideAll, () => void actions.clearAllMessages(), { class: "btn" });
+  /** UUIDs this screen has shown and not hidden since. */
+  const shownHere = new Set<string>();
+  const cards = new Map<string, HTMLElement>();
+
+  const markShown = () => {
+    for (const [uuid, card] of cards) card.classList.toggle("shown", shownHere.has(uuid));
+  };
+
+  const card = (m: Message) => {
+    const fields = m.tokens
+      .filter((tok) => tok.kind === "text")
+      .map((tok) => {
+        const input = h("input", { type: "text", value: tok.text ?? "", placeholder: tok.name, autocomplete: "off" });
+        return { name: tok.name, input };
+      });
+    const automatic = m.tokens.filter((tok) => tok.kind !== "text");
+    const values = () => Object.fromEntries(fields.map((f) => [f.name, f.input.value]));
+    const preview = h("div", { class: "preview" });
+    const updatePreview = () => (preview.textContent = previewMessage(m.template, values()));
+
+    const show = async () => {
+      if (await actions.triggerMessage(m.id.uuid, values())) {
+        shownHere.add(m.id.uuid);
+        markShown();
+      }
+    };
+    const hide = async () => {
+      if (await actions.clearMessage(m.id.uuid)) {
+        shownHere.delete(m.id.uuid);
+        markShown();
+      }
+    };
+    for (const f of fields) {
+      f.input.addEventListener("input", updatePreview);
+      f.input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") void show();
+      });
+    }
+    updatePreview();
+
+    const el = h(
+      "article",
+      { class: "message" },
+      h("div", { class: "message-head" }, h("h3", null, m.id.name), h("span", { class: "badge live-badge" }, t.messages.shown)),
+      preview,
+      fields.length
+        ? h(
+            "div",
+            { class: "tokens" },
+            fields.map((f) => h("label", { class: "field" }, h("span", { class: "field-label" }, f.name), f.input)),
+          )
+        : null,
+      automatic.length ? h("small", { class: "muted" }, t.messages.automatic(automatic.map((a) => a.name).join(", "))) : null,
+      h(
+        "div",
+        { class: "row" },
+        button(t.messages.show, () => void show(), { class: "btn primary" }),
+        button(t.messages.hide, () => void hide(), { class: "btn" }),
+      ),
+    );
+    cards.set(m.id.uuid, el);
+    return el;
+  };
 
   ctx.scope.add(
     store.select(
       (s) => s.messages,
       (messages) => {
+        cards.clear();
         if (!messages.length) {
           replace(list, h("p", { class: "empty-note" }, t.messages.none));
           return;
         }
-        replace(
-          list,
-          messages.map((m) => {
-            const inputs = m.tokens
-              .filter((tok) => tok.kind === "text")
-              .map((tok) => {
-                const input = h("input", { type: "text", value: tok.text ?? "", placeholder: tok.name, attrs: { "aria-label": tok.name } });
-                input.addEventListener("keydown", (e) => e.stopPropagation());
-                return { name: tok.name, input };
-              });
-            const values = () => Object.fromEntries(inputs.map((i) => [i.name, i.input.value]));
-            return h(
-              "div",
-              { class: "message" },
-              h("div", { class: "message-head" }, h("strong", null, m.id.name), h("span", { class: "muted template" }, m.template)),
-              inputs.length ? h("div", { class: "tokens" }, inputs.map((i) => i.input)) : null,
-              h(
-                "div",
-                { class: "row" },
-                button(t.messages.show, () => void actions.triggerMessage(m.id.uuid, values()), { class: "btn primary" }),
-                button(t.messages.hide, () => void actions.clearMessage(m.id.uuid), { class: "btn" }),
-              ),
-            );
-          }),
-        );
+        replace(list, messages.map(card));
+        markShown();
+      },
+    ),
+    store.select(
+      (s) => s.layers.messages === true,
+      (showing) => {
+        status.textContent = showing ? t.messages.onScreen : t.messages.nothingOnScreen;
+        status.classList.toggle("on", showing);
+        hideAll.disabled = !showing;
+        // Whatever hid them (this screen, another one, ProPresenter itself), nothing is shown now.
+        if (!showing) {
+          shownHere.clear();
+          markShown();
+        }
       },
     ),
   );
-  return panel("messages", t.messages.panel, list);
+
+  return panel("messages", t.messages.panel, list, { extra: h("div", { class: "row head-tools" }, status, hideAll), collapsible: false });
 }

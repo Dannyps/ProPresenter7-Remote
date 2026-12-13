@@ -2,10 +2,7 @@ import type {
   ConnectionState,
   HostInfo,
   ItemId,
-  Layer,
   LayerStatus,
-  Look,
-  Macro,
   Message,
   Playlist,
   Presentation,
@@ -13,6 +10,7 @@ import type {
   SlidePosition,
   SlideStatus,
   Timer,
+  TimerEdit,
   TimerReading,
 } from "./models";
 
@@ -32,8 +30,6 @@ export interface ServiceEvents {
   stageMessage: string;
   messages: Message[];
   playlist: Playlist | null;
-  macros: Macro[];
-  looks: Look[];
   currentLook: ItemId | null;
   layers: LayerStatus;
   clock: ServerClock;
@@ -49,6 +45,10 @@ export type TimerOperation = "start" | "stop" | "reset";
  * this interface only; src/main.ts picks the implementation. To support a
  * different transport (another API version, the legacy websocket protocol, a
  * relay server), implement this interface in a new folder under src/services/.
+ *
+ * The app watches everything but controls only messages (audience Messages
+ * and the stage message) and timers. There are deliberately no commands for
+ * slides, playlists, macros or looks.
  */
 export interface ProPresenterService {
   /** Start connecting; keeps reconnecting until disconnect() is called. */
@@ -62,23 +62,16 @@ export interface ProPresenterService {
   /** A URL usable as an <img> src for a cue's thumbnail. */
   slideImage(presentationUuid: string, index: number, size: number): Promise<string>;
 
-  next(): Promise<void>;
-  previous(): Promise<void>;
-  triggerSlide(presentationUuid: string, index: number): Promise<void>;
-  clearLayer(layer: Layer): Promise<void>;
-  /** Clear everything visual (not audio). */
-  clearAll(): Promise<void>;
-
   timer(uuid: string, operation: TimerOperation): Promise<void>;
-
-  setStageMessage(text: string): Promise<void>;
-  clearStageMessage(): Promise<void>;
+  /** Change a timer's name, type and length/target. */
+  updateTimer(uuid: string, edit: TimerEdit): Promise<void>;
 
   /** Show an audience message, filling its text tokens by name. */
   triggerMessage(uuid: string, tokenValues: Record<string, string>): Promise<void>;
   clearMessage(uuid: string): Promise<void>;
+  /** Take every audience message off screen (clears the messages layer). */
+  clearAllMessages(): Promise<void>;
 
-  triggerPlaylistItem(playlistUuid: string, itemUuid: string): Promise<void>;
-  triggerMacro(uuid: string): Promise<void>;
-  triggerLook(uuid: string): Promise<void>;
+  setStageMessage(text: string): Promise<void>;
+  clearStageMessage(): Promise<void>;
 }

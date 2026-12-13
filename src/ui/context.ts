@@ -1,25 +1,22 @@
 import { t } from "../i18n";
-import type { Layer } from "../domain/models";
+import type { TimerEdit } from "../domain/models";
 import type { ProPresenterService, TimerOperation } from "../domain/service";
 import type { AppStore, Preferences } from "../state/app-state";
 import type { Scope } from "./dom";
 import { toast } from "./components/toast";
 
-/** Commands as the UI sees them: guarded by the operator lock, errors surfaced as toasts. */
+/**
+ * The only commands the app sends: messages and timers. Guarded by the operator lock,
+ * errors surfaced as toasts; each resolves to whether the command went through.
+ */
 export interface Actions {
-  next(): Promise<void>;
-  previous(): Promise<void>;
-  triggerSlide(presentationUuid: string, index: number): Promise<void>;
-  clearLayer(layer: Layer): Promise<void>;
-  clearAll(): Promise<void>;
-  timer(uuid: string, op: TimerOperation): Promise<void>;
-  setStageMessage(text: string): Promise<void>;
-  clearStageMessage(): Promise<void>;
-  triggerMessage(uuid: string, tokens: Record<string, string>): Promise<void>;
-  clearMessage(uuid: string): Promise<void>;
-  triggerPlaylistItem(playlistUuid: string, itemUuid: string): Promise<void>;
-  triggerMacro(uuid: string): Promise<void>;
-  triggerLook(uuid: string): Promise<void>;
+  triggerMessage(uuid: string, tokens: Record<string, string>): Promise<boolean>;
+  clearMessage(uuid: string): Promise<boolean>;
+  clearAllMessages(): Promise<boolean>;
+  setStageMessage(text: string): Promise<boolean>;
+  clearStageMessage(): Promise<boolean>;
+  timer(uuid: string, op: TimerOperation): Promise<boolean>;
+  updateTimer(uuid: string, edit: TimerEdit): Promise<boolean>;
 }
 
 export interface UiContext {
@@ -29,6 +26,7 @@ export interface UiContext {
   slideImage: ProPresenterService["slideImage"];
   /** Fires ~5 times a second; for ticking clocks and timers. */
   onTick(fn: (now: number) => void): void;
+  /** Local display preferences (featured timer, compact list…); never sent to ProPresenter. */
   savePrefs(patch: Partial<Preferences>): void;
   setLocked(locked: boolean): void;
   /** Switch between the supported languages (saves and reloads). */
@@ -38,31 +36,27 @@ export interface UiContext {
 export function createActions(service: ProPresenterService, store: AppStore): Actions {
   const guard =
     <A extends unknown[]>(label: string, fn: (...args: A) => Promise<void>) =>
-    async (...args: A): Promise<void> => {
+    async (...args: A): Promise<boolean> => {
       if (store.get().locked) {
         toast(t.lock.refused, "warn");
-        return;
+        return false;
       }
       try {
         await fn(...args);
+        return true;
       } catch (err) {
         toast(t.actions.failed(label, err instanceof Error ? err.message : String(err)), "error");
+        return false;
       }
     };
   return {
-    next: guard(t.actions.next, () => service.next()),
-    previous: guard(t.actions.previous, () => service.previous()),
-    triggerSlide: guard(t.actions.triggerSlide, (p: string, i: number) => service.triggerSlide(p, i)),
-    clearLayer: guard(t.actions.clear, (l: Layer) => service.clearLayer(l)),
-    clearAll: guard(t.actions.clearAll, () => service.clearAll()),
-    timer: guard(t.actions.timer, (u: string, op: TimerOperation) => service.timer(u, op)),
-    setStageMessage: guard(t.actions.stageMessage, (text: string) => service.setStageMessage(text)),
-    clearStageMessage: guard(t.actions.clearStageMessage, () => service.clearStageMessage()),
     triggerMessage: guard(t.actions.showMessage, (u: string, tokens: Record<string, string>) => service.triggerMessage(u, tokens)),
     clearMessage: guard(t.actions.hideMessage, (u: string) => service.clearMessage(u)),
-    triggerPlaylistItem: guard(t.actions.playlist, (p: string, i: string) => service.triggerPlaylistItem(p, i)),
-    triggerMacro: guard(t.actions.macro, (u: string) => service.triggerMacro(u)),
-    triggerLook: guard(t.actions.look, (u: string) => service.triggerLook(u)),
+    clearAllMessages: guard(t.actions.hideAll, () => service.clearAllMessages()),
+    setStageMessage: guard(t.actions.stageMessage, (text: string) => service.setStageMessage(text)),
+    clearStageMessage: guard(t.actions.clearStageMessage, () => service.clearStageMessage()),
+    timer: guard(t.actions.timer, (u: string, op: TimerOperation) => service.timer(u, op)),
+    updateTimer: guard(t.actions.updateTimer, (u: string, e: TimerEdit) => service.updateTimer(u, e)),
   };
 }
 
