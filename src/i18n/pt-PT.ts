@@ -1,6 +1,10 @@
 /**
  * Português europeu (ortografia atual, AO90). Must provide every key of the
  * English dictionary; the type annotation makes a missing string a build error.
+ *
+ * ProPresenter's technical terms stay in English, as the team uses them:
+ * Slide(s), Playlist, Media, Props, Announcements, Video input, Looks, Macros,
+ * Host, Proxy. Everyday words (mensagens, temporizadores, palco) are translated.
  */
 import type { Messages } from "./en";
 
@@ -32,7 +36,7 @@ export const ptPT: Messages = {
     failed: (action, error) => `${action}: falhou (${error})`,
     next: "Seguinte",
     previous: "Anterior",
-    triggerSlide: "Mostrar o diapositivo",
+    triggerSlide: "Mostrar o slide",
     clear: "Limpar",
     clearAll: "Limpar tudo",
     timer: "Temporizador",
@@ -40,7 +44,7 @@ export const ptPT: Messages = {
     clearStageMessage: "Limpar a mensagem de palco",
     showMessage: "Mostrar a mensagem",
     hideMessage: "Esconder a mensagem",
-    playlist: "Lista de reprodução",
+    playlist: "Playlist",
     macro: "Macro",
     look: "Look",
   },
@@ -49,12 +53,12 @@ export const ptPT: Messages = {
     panel: "Em direto",
     live: "Agora",
     next: "Seguinte",
-    liveSlide: "Diapositivo em direto",
-    nextSlide: "Diapositivo seguinte",
+    liveSlide: "Slide em direto",
+    nextSlide: "Slide seguinte",
     notes: "Notas",
     nothingLive: "Nada em direto",
     position: (name, n, total) => `${name} · ${n}/${total}`,
-    cleared: "Camada de diapositivos limpa",
+    cleared: "Camada Slide limpa",
     arrangement: "Estrutura",
   },
   transport: {
@@ -66,17 +70,17 @@ export const ptPT: Messages = {
     clearLayerTitle: (layer) => `Limpar a camada ${layer}`,
   },
   layers: {
-    slide: "Diapositivo",
-    media: "Multimédia",
-    props: "Adereços",
+    slide: "Slide",
+    media: "Media",
+    props: "Props",
     messages: "Mensagens",
-    announcements: "Anúncios",
-    video_input: "Vídeo",
+    announcements: "Announcements",
+    video_input: "Video input",
     audio: "Áudio",
   },
   slides: {
-    panel: "Diapositivos",
-    filter: "Filtrar diapositivos…",
+    panel: "Slides",
+    filter: "Filtrar slides…",
     thumbnails: "Miniaturas",
     firstLine: "Só a primeira linha",
     none: "Não há nenhuma apresentação ativa no ProPresenter.",
@@ -112,7 +116,7 @@ export const ptPT: Messages = {
     show: "Mostrar",
     hide: "Esconder",
   },
-  playlist: { panel: "Lista de reprodução", none: "Nenhuma lista de reprodução selecionada." },
+  playlist: { panel: "Playlist", none: "Nenhuma playlist selecionada." },
   quick: { panel: "Macros e looks", noMacros: "Não há macros.", look: "Look", looks: "Looks" },
   stage: {
     next: "Seguinte",
@@ -127,7 +131,7 @@ export const ptPT: Messages = {
     source: "Origem",
     sourceNetwork: "ProPresenter (API de rede)",
     sourceDemo: "Demonstração (ProPresenter simulado incluído)",
-    host: "Anfitrião",
+    host: "Host",
     hostHint: "Endereço IP ou nome do computador com o ProPresenter",
     port: "Porta",
     proxy: "Usar o servidor desta página como proxy (quando o navegador bloqueia o acesso direto)",
@@ -135,7 +139,7 @@ export const ptPT: Messages = {
     testing: "A testar…",
     testOk: (name, host, api) => `✓ Ligado: ${name} em ${host} (API ${api})`,
     testFailed: (error) => `✗ ${error}`,
-    enterHost: "Indique primeiro o anfitrião",
+    enterHost: "Indique primeiro o host",
     featured: "Temporizador em destaque",
     timerName: "Nome do temporizador",
     timerHint: "Aparece em grande nas duas vistas. Também pode escolher um com ★ no painel Temporizadores.",

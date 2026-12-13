@@ -119,7 +119,9 @@ they can't drift.
 **Translations.** All UI text lives in `src/i18n/`. `en.ts` is the reference.
 `pt-PT.ts` is typed against it, so a missing or extra string fails the build,
 and a test checks that parameters match and that the Portuguese uses current
-(AO90) spelling. To add a language, copy `pt-PT.ts`, translate it, and register
+(AO90) spelling. ProPresenter's technical terms (Slide, Playlist, Media, Props,
+Announcements, Looks, Macros, Host…) stay in English in the Portuguese UI, as
+the team uses them; a test enforces that too. To add a language, copy `pt-PT.ts`, translate it, and register
 it in `src/i18n/index.ts`. Errors reported by ProPresenter or the network are
 shown as they come, untranslated.
 

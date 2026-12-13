@@ -38,6 +38,15 @@ describe("dictionaries", () => {
     for (const s of strings(ptPT as unknown as Tree)) expect(s).not.toMatch(oldForms);
   });
 
+  it("keeps ProPresenter's technical terms in English", () => {
+    expect(ptPT.slides.panel).toBe("Slides");
+    expect(ptPT.playlist.panel).toBe("Playlist");
+    expect(ptPT.layers).toMatchObject({ slide: "Slide", media: "Media", props: "Props", announcements: "Announcements" });
+    expect(ptPT.settings.host).toBe("Host");
+    const translatedJargon = /diapositivo|lista de reprodução|multimédia|adereço|anfitrião/i;
+    for (const s of strings(ptPT as unknown as Tree)) expect(s).not.toMatch(translatedJargon);
+  });
+
   it("fills in parameters", () => {
     expect(ptPT.timers.ends("11:30")).toBe("Termina às 11:30");
     expect(en.conn.retryingIn(3)).toBe("Retrying in 3s");
