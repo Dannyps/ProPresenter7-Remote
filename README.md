@@ -1,3 +1,121 @@
-# Propresenter7 Remote
+# PP Remote
 
-A simple WIP app that displays information from a PP7 running instance.
+An operator dashboard and stage confidence monitor for ProPresenter, built on
+ProPresenter's official network API (version 7.9 and later).
+
+- **Operator view:** live and next slide with notes, the full slide list (click to
+  go live, filter, thumbnails), previous/next, per-layer clear, every timer with
+  start/pause/reset, a large featured timer that turns amber, then red, then
+  pulses on overrun, the stage message, audience messages with their text
+  fields, the playlist, macros and looks. Keyboard: `→`/`Space` next, `←` previous,
+  `Esc` clears the slide layer. A **lock** button makes the page read-only so
+  nothing gets triggered by accident mid-service.
+- **Stage view** (`?mode=stage`): fullscreen, large type. Shows current and next
+  text, the featured timer, the clock and the stage message. Double-click or
+  `F` for fullscreen; keeps the screen awake.
+- **Settings:** where ProPresenter is, which timer to feature (the old app's
+  “Pregação” clock is the default), colour thresholds and theme. It also gives
+  shareable links that set up another screen the same way.
+- **Demo** (`?demo=1`): a simulated ProPresenter running inside the page, for
+  trying it out without one.
+
+## Running it
+
+Needs Node 18.18 or later.
+
+```sh
+npm install
+```
+
+| What | Command | Then open |
+| --- | --- | --- |
+| App + mock ProPresenter (development) | `npm run dev:mock` | http://localhost:5173 |
+| App against a real ProPresenter (development) | `PP_TARGET=http://192.168.1.20:50001 npm run dev` | http://localhost:5173 |
+| App only (configure the host in Settings, or add `?demo=1`) | `npm run dev` | http://localhost:5173 |
+| Mock ProPresenter on its own | `npm run mock -- --port 50001 [--host 0.0.0.0] [--autoplay 8] [--no-cors]` | point the app at it |
+| Tests | `npm test` | |
+| Typecheck, lint, tests | `npm run check` | |
+| Production build | `npm run build` (output in `dist/`) then `npm run preview` to try it | http://localhost:4173 |
+
+The dev servers listen on the network too, so phones and tablets on the same
+Wi-Fi can open the address Vite prints.
+
+The mock has four presentations, a playlist, four timers (one in each state:
+one about to overrun, one counting down, one counting to a time of day, and an
+elapsed one), messages, macros and looks. With autoplay on it advances a slide
+every 8 seconds and moves through the playlist; reaching the sermon starts the
+sermon timer.
+
+## Setting up ProPresenter
+
+In ProPresenter, open **Settings › Network**, turn on **Network**, and note the
+IP address and port. In PP Remote open **Settings**, enter them, and press
+**Test connection**.
+
+### If the browser can't reach ProPresenter
+
+The app runs in a browser and calls ProPresenter directly. Browsers only allow
+that if ProPresenter's API permits cross-origin requests (CORS), and that hasn't
+been confirmed on a real machine yet. If Test connection reports a network
+error while ProPresenter is clearly running, serve the app from a web server
+that also forwards `/v1/` and `/version` to ProPresenter, and tick **Use this
+page's own server as a proxy** in Settings. For example, with Caddy:
+
+```
+:8080 {
+  root * /path/to/dist
+  file_server
+  reverse_proxy /v1/* 192.168.1.20:50001
+  reverse_proxy /version 192.168.1.20:50001
+}
+```
+
+Serve the app over **http**, not https. ProPresenter's API is plain http, and
+browsers block http requests from an https page unless they go through the
+proxy.
+
+### URL parameters
+
+Every setting can come from the URL, so a bookmark configures a screen:
+`host`, `port`, `proxy=1`, `mode=stage|settings`, `timer=<name>`, `warn=<seconds>`,
+`danger=<seconds>`, `theme=dark|light|auto`, `locked=1`, `demo=1`.
+
+## Architecture
+
+```
+src/domain/          app-owned models + the ProPresenterService contract (no transport code)
+src/services/        implementations of that contract
+  pro7-http/         official HTTP API: client, chunked-stream reader, DTOs, mappers, service
+src/state/           store; service events -> AppState; selectors
+src/ui/              plain TypeScript DOM components and views (no framework)
+src/config.ts        settings from localStorage + URL
+src/main.ts          composition root: picks the service, mounts the view
+mock/                simulated ProPresenter (engine, HTTP handler, Node server, in-page demo)
+tests/               unit tests + integration tests of the real service against the mock
+docs/openapi/        the ProPresenter 7.9 OpenAPI spec this is built from
+```
+
+**Swapping the transport.** UI and state code only know the
+`ProPresenterService` interface in `src/domain/service.ts`. To talk to
+ProPresenter some other way (a newer API version, the legacy websocket
+protocol, a relay server), add `src/services/<name>/` implementing that
+interface and choose it in `src/main.ts`. A lint rule (`npm run lint`) stops
+`ui/`, `state/` and `domain/` from importing any concrete service.
+
+**How live updates work.** After connecting, the service fetches each slice
+once, then holds a single `POST /v1/status/updates` stream that multiplexes
+every endpoint the app watches. Each update replaces one slice of state. If the
+stream drops, or goes silent while the clock should be ticking, the service
+reconnects with backoff and resyncs everything. Timers are displayed from
+ProPresenter's own values and only interpolated locally between updates, so
+they can't drift.
+
+## Still to verify against a real ProPresenter
+
+The mock follows the 7.9 OpenAPI spec. A few details the spec leaves open are
+handled defensively and should be checked on site:
+
+- Whether browsers can call the API directly (CORS); see above.
+- The exact timer time format (`00:05:00`, `-00:01:30`, fractional seconds are all accepted).
+- The shape of `playlist/current` (a bare ID and wrapped forms are both accepted).
+- Thumbnail sizes and the stream's framing (blank-line separated JSON).

@@ -1,0 +1,33 @@
+{
+  "name": "propresenter-remote",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Operator dashboard and confidence monitor for ProPresenter, built on its official HTTP API.",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "MOCK=1 vite",
+    "mock": "tsx mock/cli.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^18.19.130",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}

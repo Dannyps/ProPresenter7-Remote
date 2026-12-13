@@ -1,36 +1,15 @@
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>ProPresenter Remote</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="style.css" />
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@10.12.5/dist/sweetalert2.all.min.js"
-        integrity="sha256-vT8KVe2aOKsyiBKdiRX86DMsBQJnFvw3d4EEp/KRhUE=" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@10.12.5/dist/sweetalert2.css"
-        integrity="sha256-gublpCEjayElNmkQnLp3T6R3NWS1gwaPTOLN2t3LxMY=" crossorigin="anonymous">
-</head>
-
-<body>
-    <main>
-        <div>
-            <h1>Current slide:</h1><br />
-            <img id="slide">
-            <h2>Slides:</h2>
-            <ul id="currentSlides"></ul>
-        </div>
-        <!--<div id="library">
-            <h1>Library:</h1>
-            <ul id="libraryList"></ul>
-        </div>-->
-        <h1>Clock Pregação</h1>
-        <br />
-        <div id="clockPregacao">
-            <span class="bold">Finish:</span><span class="finishTime"></span><br />
-            <span class="bold">Time remaining:</span> <span class="remaningTime"></span>
-        </div>
-    </main>
-    <script type="module" src="main.js"> </script>
-</body>
-
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0d1017" />
+    <title>PP Remote</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8a33d'/%3E%3Cpath d='M11 8v16l13-8z' fill='%230d1017'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app"><p class="boot">Loading…</p></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>
