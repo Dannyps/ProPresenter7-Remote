@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { cssColor } from "../../domain/presentation";
 import { shallowEqual } from "../../state/store";
 import type { UiContext } from "../context";
@@ -15,7 +16,7 @@ export function playlistPanel(ctx: UiContext): HTMLElement {
       ([playlist, liveName]) => {
         title.textContent = playlist?.id.name ?? "";
         if (!playlist) {
-          replace(list, h("li", { class: "empty-note" }, "No playlist selected."));
+          replace(list, h("li", { class: "empty-note" }, t.playlist.none));
           return;
         }
         replace(
@@ -40,14 +41,14 @@ export function playlistPanel(ctx: UiContext): HTMLElement {
       shallowEqual,
     ),
   );
-  return panel("playlist", "Playlist", list, { extra: title });
+  return panel("playlist", t.playlist.panel, list, { extra: title });
 }
 
 /** Macros as coloured buttons, looks as a segmented switch. */
 export function quickPanel(ctx: UiContext): HTMLElement {
   const { store, actions } = ctx;
   const macros = h("div", { class: "macros" });
-  const looks = h("div", { class: "looks", attrs: { role: "group", "aria-label": "Looks" } });
+  const looks = h("div", { class: "looks", attrs: { role: "group", "aria-label": t.quick.looks } });
 
   ctx.scope.add(
     store.select(
@@ -61,7 +62,7 @@ export function quickPanel(ctx: UiContext): HTMLElement {
                 b.style.setProperty("--macro", cssColor(m.color) ?? "var(--muted)");
                 return b;
               })
-            : h("p", { class: "empty-note" }, "No macros."),
+            : h("p", { class: "empty-note" }, t.quick.noMacros),
         ),
     ),
     store.select(
@@ -78,5 +79,5 @@ export function quickPanel(ctx: UiContext): HTMLElement {
       shallowEqual,
     ),
   );
-  return panel("quick", "Macros & looks", h("div", { class: "stack" }, macros, h("div", { class: "label" }, "Look"), looks));
+  return panel("quick", t.quick.panel, h("div", { class: "stack" }, macros, h("div", { class: "label" }, t.quick.look), looks));
 }

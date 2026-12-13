@@ -5,6 +5,7 @@
 import "./ui/styles/main.css";
 import { apiBase, loadConfig, modeUrl, saveConfig, type Config } from "./config";
 import type { ProPresenterService } from "./domain/service";
+import { currentLanguage, resolveLanguage, setLanguage, t } from "./i18n";
 import { Pro7HttpService } from "./services/pro7-http";
 import { bindService, createAppStore } from "./state/app-state";
 import { createActions, createTicker, type UiContext } from "./ui/context";
@@ -38,6 +39,7 @@ function linkFor(cfg: Config, mode: "operator" | "stage"): string {
     q.set("port", String(cfg.port));
   }
   if (cfg.prefs.featuredTimer) q.set("timer", cfg.prefs.featuredTimer);
+  if (cfg.lang !== "auto") q.set("lang", cfg.lang);
   if (mode === "stage") q.set("mode", "stage");
   return `${location.origin}${location.pathname}?${q}`;
 }
@@ -45,6 +47,8 @@ function linkFor(cfg: Config, mode: "operator" | "stage"): string {
 async function main() {
   const root = document.getElementById("app")!;
   const config = loadConfig(location.search);
+  // Before anything renders: every view reads its text from `t`.
+  setLanguage(resolveLanguage(config.lang, navigator.languages ?? [navigator.language]));
   applyTheme(config.theme);
 
   const service = await createService(config);
@@ -52,7 +56,7 @@ async function main() {
   const store = createAppStore(config.prefs, config.locked);
   const scope = new Scope();
   const noService = (): never => {
-    throw new Error("No ProPresenter configured");
+    throw new Error(t.banner.title);
   };
 
   if (service) {
@@ -76,6 +80,14 @@ async function main() {
       config.locked = locked;
       saveConfig(config);
     },
+    toggleLanguage() {
+      config.lang = currentLanguage() === "pt-PT" ? "en" : "pt-PT";
+      saveConfig(config);
+      // A ?lang= in the URL would override the saved choice, so update it too.
+      const url = new URL(location.href);
+      if (url.searchParams.has("lang")) url.searchParams.set("lang", config.lang);
+      location.href = url.toString();
+    },
   };
 
   const links: HeaderLinks = {
@@ -87,10 +99,10 @@ async function main() {
 
   let view: HTMLElement;
   if (mode === "stage") {
-    document.title = "Stage · PP Remote";
+    document.title = t.docTitle.stage;
     view = stageView(ctx, links.operator);
   } else if (mode === "settings") {
-    document.title = "Settings · PP Remote";
+    document.title = t.docTitle.settings;
     view = settingsView(ctx, links, {
       config,
       firstRun: !service,
@@ -102,11 +114,12 @@ async function main() {
       },
       async test(candidate) {
         const s = await createService(candidate);
-        if (!s) throw new Error("Enter the host first");
+        if (!s) throw new Error(t.settings.enterHost);
         return s.fetchInfo();
       },
     });
   } else {
+    document.title = t.docTitle.operator;
     view = operatorView(ctx, links);
   }
   root.replaceChildren(view);

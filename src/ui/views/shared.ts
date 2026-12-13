@@ -1,7 +1,11 @@
+import { t } from "../../i18n";
 import type { UiContext } from "../context";
 import { h, replace } from "../dom";
 
-/** Explains a failing connection, including the usual browser-access cause. */
+/**
+ * Explains a failing connection, including the usual browser-access cause.
+ * The technical error itself comes from the service and stays untranslated.
+ */
 export function connectionBanner(ctx: UiContext): HTMLElement {
   const el = h("div", { class: "conn-banner", hidden: true, attrs: { role: "alert" } });
   ctx.scope.add(
@@ -12,15 +16,9 @@ export function connectionBanner(ctx: UiContext): HTMLElement {
         if (c.status !== "reconnecting") return;
         replace(
           el,
-          h("strong", null, "Can't reach ProPresenter. "),
-          h("span", null, c.error),
-          /network error/i.test(c.error)
-            ? h(
-                "span",
-                { class: "muted" },
-                " Check that ProPresenter is running with Network enabled and the address in Settings is right. If it is, the browser may be blocking the request: serve this app through the proxy described in the README.",
-              )
-            : null,
+          h("strong", null, `${t.banner.title} `),
+          /network error/i.test(c.error) ? h("span", null, t.banner.networkHint) : null,
+          h("div", { class: "muted tech" }, c.error),
         );
       },
     ),

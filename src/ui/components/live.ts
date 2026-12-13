@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { cssColor, findSlide } from "../../domain/presentation";
 import { selectLiveSlide, type AppState } from "../../state/app-state";
 import { shallowEqual } from "../../state/store";
@@ -8,13 +9,14 @@ import { slideImage } from "./slide-image";
 /** Live and next slide, notes, and an arrangement strip showing where we are. */
 export function livePanel(ctx: UiContext): HTMLElement {
   const { store } = ctx;
-  const currentImg = slideImage(ctx, 800, "Live slide");
-  const nextImg = slideImage(ctx, 400, "Next slide");
+  const currentImg = slideImage(ctx, 800, t.live.liveSlide);
+  const nextImg = slideImage(ctx, 400, t.live.nextSlide);
   const currentText = h("div", { class: "slide-text live-text" });
   const nextText = h("div", { class: "slide-text next-text" });
-  const notes = h("div", { class: "notes" });
+  const notesText = h("span");
+  const notes = h("div", { class: "notes" }, h("strong", null, `${t.live.notes} · `), notesText);
   const where = h("div", { class: "where" });
-  const strip = h("div", { class: "strip", attrs: { role: "group", "aria-label": "Arrangement" } });
+  const strip = h("div", { class: "strip", attrs: { role: "group", "aria-label": t.live.arrangement } });
 
   // What's live: [presentation uuid, live index, slide status, layer]
   const select = (s: AppState) => {
@@ -40,18 +42,18 @@ export function livePanel(ctx: UiContext): HTMLElement {
         nextText.textContent = status.next?.text ?? next?.slide.text ?? "";
         nextText.classList.toggle("is-empty", !nextText.textContent);
         const noteText = status.current?.notes || live?.slide.notes || "";
-        notes.textContent = noteText;
+        notesText.textContent = noteText;
         notes.hidden = !noteText;
 
         if (presentation && live) {
           replace(
             where,
             h("span", { class: "chip", style: { "--chip": cssColor(live.group.color) ?? "var(--muted)" } }, live.group.name || "—"),
-            h("span", { class: "muted" }, `${presentation.id.name} · ${index + 1}/${presentation.slideCount}`),
-            cleared ? h("span", { class: "badge warn" }, "Slide layer cleared") : null,
+            h("span", { class: "muted" }, t.live.position(presentation.id.name, index + 1, presentation.slideCount)),
+            cleared ? h("span", { class: "badge warn" }, t.live.cleared) : null,
           );
         } else {
-          replace(where, h("span", { class: "muted" }, presentation ? presentation.id.name : "Nothing live"));
+          replace(where, h("span", { class: "muted" }, presentation ? presentation.id.name : t.live.nothingLive));
         }
 
         renderStrip(presentation, index);
@@ -85,9 +87,9 @@ export function livePanel(ctx: UiContext): HTMLElement {
   const body = h(
     "div",
     { class: "live-grid" },
-    h("div", { class: "live-now" }, h("div", { class: "label" }, "Live"), currentImg.el, currentText, where),
-    h("div", { class: "live-next" }, h("div", { class: "label" }, "Next"), nextImg.el, nextText, notes),
+    h("div", { class: "live-now" }, h("div", { class: "label" }, t.live.live), currentImg.el, currentText, where),
+    h("div", { class: "live-next" }, h("div", { class: "label" }, t.live.next), nextImg.el, nextText, notes),
     strip,
   );
-  return panel("live", "Live", body, { collapsible: false });
+  return panel("live", t.live.panel, body, { collapsible: false });
 }

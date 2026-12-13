@@ -2,8 +2,9 @@
  * Where to find ProPresenter and how this screen should behave. Saved in
  * localStorage; any field can be overridden with URL parameters so a
  * bookmarked link fully configures a screen, e.g.
- *   ?host=192.168.1.20&port=50001&mode=stage&timer=Pregação
+ *   ?host=192.168.1.20&port=50001&mode=stage&timer=Pregação&lang=pt
  */
+import { parseLangSetting, type LangSetting } from "./i18n";
 import { DEFAULT_PREFS, type Preferences } from "./state/app-state";
 
 export type Mode = "operator" | "stage" | "settings";
@@ -18,6 +19,8 @@ export interface Config {
   sameOrigin: boolean;
   mode: Mode;
   theme: Theme;
+  /** UI language; "auto" follows the browser. */
+  lang: LangSetting;
   locked: boolean;
   prefs: Preferences;
 }
@@ -31,6 +34,7 @@ export const DEFAULT_CONFIG: Config = {
   sameOrigin: import.meta.env?.VITE_SAME_ORIGIN === "1",
   mode: "operator",
   theme: "dark",
+  lang: "auto",
   locked: false,
   prefs: DEFAULT_PREFS,
 };
@@ -59,6 +63,8 @@ export function loadConfig(search: string, storage: Pick<Storage, "getItem"> = l
   else cfg.mode = "operator";
   const theme = str("theme");
   if (theme === "dark" || theme === "light" || theme === "auto") cfg.theme = theme;
+  const lang = parseLangSetting(str("lang"));
+  if (lang) cfg.lang = lang;
   if (bool("locked") !== undefined) cfg.locked = bool("locked")!;
   if (str("timer")) cfg.prefs.featuredTimer = str("timer")!;
   if (num("warn") !== undefined) cfg.prefs.warnSec = num("warn")!;

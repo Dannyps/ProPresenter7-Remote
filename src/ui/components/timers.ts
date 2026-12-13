@@ -1,15 +1,9 @@
+import { t } from "../../i18n";
 import type { Timer, TimerReading } from "../../domain/models";
 import { countdownEndsAt, countsDown, formatDuration, timerLevel, timerValueAt } from "../../domain/time";
 import { selectFeaturedTimer } from "../../state/app-state";
 import type { UiContext } from "../context";
 import { button, formatClock, h, panel, replace } from "../dom";
-
-const KIND_LABEL: Record<Timer["kind"], string> = {
-  countdown: "Countdown",
-  countdownToTime: "Countdown to time",
-  elapsed: "Elapsed",
-  unknown: "Timer",
-};
 
 /** Text and level for a timer at `now`. */
 export function timerView(ctx: UiContext, timer: Timer | undefined, reading: TimerReading | undefined, now: number) {
@@ -42,10 +36,10 @@ export function featuredTimer(ctx: UiContext, variant: "operator" | "stage"): HT
     const running = current.reading?.running ?? false;
     replace(
       controls,
-      button(running ? "Pause" : "Start", () => void actions.timer(uuid, running ? "stop" : "start"), {
+      button(running ? t.timers.pause : t.timers.start, () => void actions.timer(uuid, running ? "stop" : "start"), {
         class: running ? "btn" : "btn primary",
       }),
-      button("Reset", () => void actions.timer(uuid, "reset"), { class: "btn" }),
+      button(t.timers.reset, () => void actions.timer(uuid, "reset"), { class: "btn" }),
     );
   };
 
@@ -54,7 +48,7 @@ export function featuredTimer(ctx: UiContext, variant: "operator" | "stage"): HT
       (s) => selectFeaturedTimer(s),
       (f) => {
         current = f;
-        name.textContent = f ? f.timer.id.name : `No timer named “${store.get().prefs.featuredTimer}”`;
+        name.textContent = f ? f.timer.id.name : t.timers.noTimerNamed(store.get().prefs.featuredTimer);
         renderControls();
       },
       (a, b) => a?.timer === b?.timer && a?.reading?.running === b?.reading?.running && a?.reading === b?.reading,
@@ -66,7 +60,13 @@ export function featuredTimer(ctx: UiContext, variant: "operator" | "stage"): HT
     root.dataset.level = v.level;
     const ends = current?.reading ? countdownEndsAt(current.reading, current.timer) : null;
     meta.textContent =
-      ends !== null ? (v.value >= 0 ? `Ends ${formatClock(ends, false)}` : `Over since ${formatClock(ends, false)}`) : current?.reading?.running === false ? "Paused" : "";
+      ends !== null
+        ? v.value >= 0
+          ? t.timers.ends(formatClock(ends, false))
+          : t.timers.overSince(formatClock(ends, false))
+        : current?.reading?.running === false
+          ? t.timers.paused
+          : "";
   });
   return root;
 }
@@ -85,7 +85,7 @@ export function timersPanel(ctx: UiContext): HTMLElement {
         const featured = selectFeaturedTimer(s)?.timer.id.uuid;
         rows = [];
         if (!s.timers.length) {
-          replace(list, h("li", { class: "empty-note" }, "No timers configured in ProPresenter."));
+          replace(list, h("li", { class: "empty-note" }, t.timers.none));
           return;
         }
         replace(
@@ -99,18 +99,18 @@ export function timersPanel(ctx: UiContext): HTMLElement {
               { class: { timer: true, running } },
               button(uuid === featured ? "★" : "☆", () => ctx.savePrefs({ featuredTimer: timer.id.name }), {
                 class: `btn icon star${uuid === featured ? " on" : ""}`,
-                title: "Show this timer large",
+                title: t.timers.feature,
               }),
-              h("span", { class: "t-name" }, timer.id.name, h("small", { class: "muted" }, KIND_LABEL[timer.kind])),
+              h("span", { class: "t-name" }, timer.id.name, h("small", { class: "muted" }, t.timers.kinds[timer.kind])),
               value,
               h(
                 "span",
                 { class: "t-actions" },
                 button(running ? "⏸" : "▶", () => void actions.timer(uuid, running ? "stop" : "start"), {
                   class: "btn icon",
-                  title: running ? "Pause" : "Start",
+                  title: running ? t.timers.pause : t.timers.start,
                 }),
-                button("↺", () => void actions.timer(uuid, "reset"), { class: "btn icon", title: "Reset" }),
+                button("↺", () => void actions.timer(uuid, "reset"), { class: "btn icon", title: t.timers.reset }),
               ),
             );
             rows.push({ timer, value, li });
@@ -130,5 +130,5 @@ export function timersPanel(ctx: UiContext): HTMLElement {
     }
   });
 
-  return panel("timers", "Timers", h("div", null, featuredTimer(ctx, "operator"), list));
+  return panel("timers", t.timers.panel, h("div", null, featuredTimer(ctx, "operator"), list));
 }

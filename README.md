@@ -18,6 +18,11 @@ ProPresenter's official network API (version 7.9 and later).
   shareable links that set up another screen the same way.
 - **Demo** (`?demo=1`): a simulated ProPresenter running inside the page, for
   trying it out without one.
+- **English and European Portuguese.** By default it follows the browser's
+  language; change it in Settings, with the EN/PT button in the top bar, or
+  with `?lang=pt` / `?lang=en`. Times use the language's conventions (24-hour
+  in Portuguese). Slide text, group and timer names come from ProPresenter and
+  are shown as they are.
 
 ## Running it
 
@@ -78,7 +83,7 @@ proxy.
 
 Every setting can come from the URL, so a bookmark configures a screen:
 `host`, `port`, `proxy=1`, `mode=stage|settings`, `timer=<name>`, `warn=<seconds>`,
-`danger=<seconds>`, `theme=dark|light|auto`, `locked=1`, `demo=1`.
+`danger=<seconds>`, `theme=dark|light|auto`, `lang=en|pt|auto`, `locked=1`, `demo=1`.
 
 ## Architecture
 
@@ -88,6 +93,7 @@ src/services/        implementations of that contract
   pro7-http/         official HTTP API: client, chunked-stream reader, DTOs, mappers, service
 src/state/           store; service events -> AppState; selectors
 src/ui/              plain TypeScript DOM components and views (no framework)
+src/i18n/            UI text: en.ts (reference) and pt-PT.ts
 src/config.ts        settings from localStorage + URL
 src/main.ts          composition root: picks the service, mounts the view
 mock/                simulated ProPresenter (engine, HTTP handler, Node server, in-page demo)
@@ -109,6 +115,13 @@ stream drops, or goes silent while the clock should be ticking, the service
 reconnects with backoff and resyncs everything. Timers are displayed from
 ProPresenter's own values and only interpolated locally between updates, so
 they can't drift.
+
+**Translations.** All UI text lives in `src/i18n/`. `en.ts` is the reference.
+`pt-PT.ts` is typed against it, so a missing or extra string fails the build,
+and a test checks that parameters match and that the Portuguese uses current
+(AO90) spelling. To add a language, copy `pt-PT.ts`, translate it, and register
+it in `src/i18n/index.ts`. Errors reported by ProPresenter or the network are
+shown as they come, untranslated.
 
 ## Still to verify against a real ProPresenter
 

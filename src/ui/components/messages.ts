@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { UiContext } from "../context";
 import { button, h, panel, replace } from "../dom";
 
@@ -16,21 +17,21 @@ function recentMessages(): string[] {
 export function stageMessagePanel(ctx: UiContext): HTMLElement {
   const { store, actions } = ctx;
   const showing = h("div", { class: "stage-current" });
-  const input = h("textarea", { rows: 2, placeholder: "Message for the stage display…", class: "stage-input" });
+  const input = h("textarea", { rows: 2, placeholder: t.stageMessage.placeholder, class: "stage-input" });
   const recent = h("div", { class: "recent" });
 
   const send = async (text: string) => {
-    const t = text.trim();
-    if (!t) return;
-    await actions.setStageMessage(t);
-    const list = [t, ...recentMessages().filter((m) => m !== t)].slice(0, 6);
+    const message = text.trim();
+    if (!message) return;
+    await actions.setStageMessage(message);
+    const list = [message, ...recentMessages().filter((m) => m !== message)].slice(0, 6);
     localStorage.setItem(RECENT_KEY, JSON.stringify(list));
     renderRecent();
   };
   const renderRecent = () =>
     replace(
       recent,
-      recentMessages().map((m) => button(m, () => void send(m), { class: "btn chip-btn", title: "Send again" })),
+      recentMessages().map((m) => button(m, () => void send(m), { class: "btn chip-btn", title: t.stageMessage.sendAgain })),
     );
 
   input.addEventListener("keydown", (e) => {
@@ -45,7 +46,7 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
     store.select(
       (s) => s.stageMessage,
       (m) => {
-        showing.textContent = m || "No stage message";
+        showing.textContent = m || t.stageMessage.none;
         showing.classList.toggle("is-empty", !m);
       },
     ),
@@ -54,7 +55,7 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
 
   return panel(
     "stage-message",
-    "Stage message",
+    t.stageMessage.panel,
     h(
       "div",
       { class: "stack" },
@@ -63,8 +64,8 @@ export function stageMessagePanel(ctx: UiContext): HTMLElement {
       h(
         "div",
         { class: "row" },
-        button("Send", () => void send(input.value), { class: "btn primary", title: "Enter" }),
-        button("Clear", () => void actions.clearStageMessage(), { class: "btn" }),
+        button(t.stageMessage.send, () => void send(input.value), { class: "btn primary", title: t.stageMessage.sendTitle }),
+        button(t.stageMessage.clear, () => void actions.clearStageMessage(), { class: "btn" }),
       ),
       recent,
     ),
@@ -81,18 +82,18 @@ export function messagesPanel(ctx: UiContext): HTMLElement {
       (s) => s.messages,
       (messages) => {
         if (!messages.length) {
-          replace(list, h("p", { class: "empty-note" }, "No messages configured in ProPresenter."));
+          replace(list, h("p", { class: "empty-note" }, t.messages.none));
           return;
         }
         replace(
           list,
           messages.map((m) => {
             const inputs = m.tokens
-              .filter((t) => t.kind === "text")
-              .map((t) => {
-                const input = h("input", { type: "text", value: t.text ?? "", placeholder: t.name, attrs: { "aria-label": t.name } });
+              .filter((tok) => tok.kind === "text")
+              .map((tok) => {
+                const input = h("input", { type: "text", value: tok.text ?? "", placeholder: tok.name, attrs: { "aria-label": tok.name } });
                 input.addEventListener("keydown", (e) => e.stopPropagation());
-                return { name: t.name, input };
+                return { name: tok.name, input };
               });
             const values = () => Object.fromEntries(inputs.map((i) => [i.name, i.input.value]));
             return h(
@@ -103,8 +104,8 @@ export function messagesPanel(ctx: UiContext): HTMLElement {
               h(
                 "div",
                 { class: "row" },
-                button("Show", () => void actions.triggerMessage(m.id.uuid, values()), { class: "btn primary" }),
-                button("Hide", () => void actions.clearMessage(m.id.uuid), { class: "btn" }),
+                button(t.messages.show, () => void actions.triggerMessage(m.id.uuid, values()), { class: "btn primary" }),
+                button(t.messages.hide, () => void actions.clearMessage(m.id.uuid), { class: "btn" }),
               ),
             );
           }),
@@ -112,5 +113,5 @@ export function messagesPanel(ctx: UiContext): HTMLElement {
       },
     ),
   );
-  return panel("messages", "Messages", list);
+  return panel("messages", t.messages.panel, list);
 }

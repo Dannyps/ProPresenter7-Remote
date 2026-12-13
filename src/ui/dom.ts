@@ -1,4 +1,5 @@
 /** Small DOM helpers; no framework. Text always goes in via textContent. */
+import { locale } from "../i18n";
 
 type Child = Node | string | number | null | undefined | false | Child[];
 
@@ -90,8 +91,9 @@ export function button(
   return b;
 }
 
+/** Wall-clock time in the UI language's conventions (24-hour in Portuguese). */
 export function formatClock(ms: number, seconds = true): string {
-  return new Date(ms).toLocaleTimeString(undefined, {
+  return new Date(ms).toLocaleTimeString(locale(), {
     hour: "2-digit",
     minute: "2-digit",
     ...(seconds ? { second: "2-digit" } : {}),

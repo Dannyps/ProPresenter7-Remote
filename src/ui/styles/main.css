@@ -151,6 +151,8 @@ body.is-locked .operator .strip-seg { opacity: 0.45; cursor: not-allowed; }
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--danger) 12%, var(--panel));
 }
+.conn-banner .tech { font: 12px var(--mono); margin-top: 4px; }
+.btn.lang { min-width: 40px; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; }
 @keyframes blink { 50% { opacity: 0.35; } }
 
 /* ---- layout ---- */
@@ -209,7 +211,7 @@ details.panel:not([open]) > .panel-head::after { transform: rotate(-90deg); }
   border-radius: 0 6px 6px 0;
   white-space: pre-line;
 }
-.notes::before { content: "Notes · "; font-weight: 700; color: var(--accent); }
+.notes strong { color: var(--accent); }
 .strip { grid-column: 1 / -1; position: relative; display: flex; gap: 2px; height: 14px; }
 .strip-seg { border: 0; padding: 0; border-radius: 3px; background: var(--seg); opacity: 0.75; cursor: pointer; min-width: 4px; }
 .strip-seg:hover { opacity: 1; }

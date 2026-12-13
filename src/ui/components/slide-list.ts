@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { Presentation } from "../../domain/models";
 import { cssColor, firstLine } from "../../domain/presentation";
 import { selectLiveIndex } from "../../state/app-state";
@@ -11,7 +12,7 @@ import { h, panel, replace } from "../dom";
 export function slideList(ctx: UiContext): HTMLElement {
   const { store } = ctx;
   const title = h("span", { class: "muted pres-title" });
-  const filter = h("input", { type: "search", placeholder: "Filter slides…", class: "filter", attrs: { "aria-label": "Filter slides" } });
+  const filter = h("input", { type: "search", placeholder: t.slides.filter, class: "filter", attrs: { "aria-label": t.slides.filter } });
   const thumbsToggle = h("input", { type: "checkbox", checked: localStorage.getItem("pp-remote:thumbs") === "1" });
   const compactToggle = h("input", { type: "checkbox", checked: store.get().prefs.compactSlides });
   const list = h("div", { class: "slides" });
@@ -22,7 +23,7 @@ export function slideList(ctx: UiContext): HTMLElement {
     rows = new Map();
     list.classList.toggle("with-thumbs", thumbsToggle.checked);
     if (!presentation) {
-      replace(list, h("p", { class: "empty-note" }, "No presentation is active in ProPresenter."));
+      replace(list, h("p", { class: "empty-note" }, t.slides.none));
       return;
     }
     const q = filter.value.trim().toLowerCase();
@@ -36,7 +37,7 @@ export function slideList(ctx: UiContext): HTMLElement {
         return h(
           "section",
           { class: "group", style: { "--group": cssColor(g.color) ?? "var(--muted)" } },
-          h("h3", { class: "group-name" }, g.name || "Untitled group"),
+          h("h3", { class: "group-name" }, g.name || t.slides.untitledGroup),
           h(
             "ol",
             { class: "group-slides" },
@@ -50,7 +51,7 @@ export function slideList(ctx: UiContext): HTMLElement {
                   {
                     type: "button",
                     class: { slide: true, disabled: !s.enabled },
-                    title: s.notes ? `Notes: ${s.notes}` : "",
+                    title: s.notes ? t.slides.notesTitle(s.notes) : "",
                     style: s.color ? { "--slide": cssColor(s.color) ?? "" } : undefined,
                   },
                   h("span", { class: "num" }, String(s.index + 1)),
@@ -59,7 +60,7 @@ export function slideList(ctx: UiContext): HTMLElement {
                     "span",
                     { class: "slide-body" },
                     s.label ? h("span", { class: "slide-label" }, s.label) : null,
-                    h("span", { class: { "slide-copy": true, blank: !text } }, text || "(blank)"),
+                    h("span", { class: { "slide-copy": true, blank: !text } }, text || t.slides.blank),
                   ),
                 ),
               );
@@ -122,10 +123,10 @@ export function slideList(ctx: UiContext): HTMLElement {
     "div",
     { class: "list-tools" },
     filter,
-    h("label", { class: "toggle" }, thumbsToggle, "Thumbnails"),
-    h("label", { class: "toggle" }, compactToggle, "First line only"),
+    h("label", { class: "toggle" }, thumbsToggle, t.slides.thumbnails),
+    h("label", { class: "toggle" }, compactToggle, t.slides.firstLine),
   );
-  return panel("slides", "Slides", h("div", { class: "slides-wrap" }, tools, list), { extra: title, collapsible: false });
+  return panel("slides", t.slides.panel, h("div", { class: "slides-wrap" }, tools, list), { extra: title, collapsible: false });
 }
 
 /** Thumbnails load only when scrolled into view. */

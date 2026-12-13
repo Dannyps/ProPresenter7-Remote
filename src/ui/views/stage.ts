@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { selectLiveSlide, serverNow } from "../../state/app-state";
 import { shallowEqual } from "../../state/store";
 import type { UiContext } from "../context";
@@ -14,7 +15,7 @@ export function stageView(ctx: UiContext, operatorUrl: string): HTMLElement {
   const next = h("div", { class: "sv-next" });
   const clock = h("time", { class: "sv-clock" });
   const message = h("div", { class: "sv-message", hidden: true });
-  const offline = h("div", { class: "sv-offline", hidden: true }, "Not connected to ProPresenter");
+  const offline = h("div", { class: "sv-offline", hidden: true }, t.stage.offline);
   const group = h("div", { class: "sv-group" });
 
   ctx.scope.add(
@@ -58,9 +59,9 @@ export function stageView(ctx: UiContext, operatorUrl: string): HTMLElement {
     h("div", { class: "sv-top" }, featuredTimer(ctx, "stage"), group, clock),
     message,
     h("div", { class: "sv-main" }, current),
-    h("div", { class: "sv-bottom" }, h("span", { class: "label" }, "Next"), next),
+    h("div", { class: "sv-bottom" }, h("span", { class: "label" }, t.stage.next), next),
     offline,
-    h("a", { class: "sv-exit", href: operatorUrl, title: "Back to operator view" }, "×"),
+    h("a", { class: "sv-exit", href: operatorUrl, title: t.stage.back }, "×"),
   );
 
   const toggleFullscreen = () => {
