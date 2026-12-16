@@ -135,7 +135,7 @@ export function messagesPanel(ctx: UiContext): HTMLElement {
     const el = h(
       "article",
       { class: "message" },
-      h("div", { class: "message-head" }, h("h3", null, m.id.name), h("span", { class: "badge live-badge" }, t.messages.shown)),
+      h("div", { class: "message-head" }, h("h3", null, m.id.name || `#${m.id.index + 1}`), h("span", { class: "badge live-badge" }, t.messages.shown)),
       preview,
       fields.length
         ? h(

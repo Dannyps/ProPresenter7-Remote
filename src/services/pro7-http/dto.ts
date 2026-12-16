@@ -37,6 +37,8 @@ export interface SlideDto {
 }
 
 export interface GroupDto {
+  /** Arrangements refer to groups by this (absent in the 7.9 spec). */
+  uuid?: string;
   name: string;
   color?: ColorDto | null;
   slides: SlideDto[];
@@ -48,6 +50,21 @@ export interface PresentationDto {
   has_timeline: boolean;
   presentation_path?: string;
   destination?: "presentation" | "announcements";
+  /** Orders in which the groups are played; a group may repeat. */
+  arrangements?: ArrangementDto[];
+  /** UUID of the arrangement in use. May name one that isn't listed. */
+  current_arrangement?: string;
+  type?: string;
+  is_authorized?: boolean;
+  /** Cues in `groups`, ignoring the arrangement. */
+  total_cues?: number;
+}
+
+export interface ArrangementDto {
+  id: IdDto;
+  /** Group UUIDs, in playing order. */
+  groups: string[];
+  total_cues: number;
 }
 
 export interface PresentationCurrentDto {
@@ -55,9 +72,19 @@ export interface PresentationCurrentDto {
   announcements?: PresentationDto | null;
 }
 
+/** `index` counts cues in the current arrangement, so repeated groups count each time. */
+export interface SlideIndexEntryDto {
+  index: number;
+  presentation_id: IdDto;
+  total_cues?: number;
+  remaining_cues?: number;
+}
+
 export interface SlideIndexDto {
-  presentation?: { index: number; presentation_id: IdDto } | null;
-  announcements?: { index: number; presentation_id: IdDto } | null;
+  /** ProPresenter 22.1. */
+  presentation_index?: SlideIndexEntryDto | null;
+  /** The 7.9 spec. */
+  presentation?: SlideIndexEntryDto | null;
 }
 
 export interface SlideStatusEntryDto {
@@ -71,11 +98,14 @@ export interface SlideStatusDto {
   next?: SlideStatusEntryDto | null;
 }
 
+/** 24-hour times are "is_24_hour" in 22.1 and "24_hour" in the 7.9 spec. */
+export type TimePeriodDto = "am" | "pm" | "24_hour" | "is_24_hour";
+
 export interface TimerDto {
   id: IdDto;
   allows_overrun: boolean;
   countdown?: { duration: number };
-  count_down_to_time?: { time_of_day: number; period: "am" | "pm" | "24_hour" };
+  count_down_to_time?: { time_of_day: number; period: TimePeriodDto };
   elapsed?: { start_time: number; end_time?: number | null };
 }
 
@@ -95,10 +125,14 @@ export interface MessageTokenDto {
 }
 
 export interface MessageDto {
-  id: IdDto;
+  /** `name` is missing for messages nobody named. */
+  id: Omit<IdDto, "name"> & { name?: string };
   message: string;
   tokens?: MessageTokenDto[];
-  theme?: IdDto;
+  theme?: Omit<IdDto, "name"> & { name?: string };
+  visible_on_network?: boolean;
+  /** Whether this message is on screen. */
+  is_active?: boolean;
 }
 
 export interface PlaylistItemDto {
@@ -106,6 +140,10 @@ export interface PlaylistItemDto {
   type: string;
   is_hidden?: boolean;
   is_pco?: boolean;
+  header_color?: ColorDto;
+  presentation_info?: { presentation_uuid: string; arrangement_name: string; arrangement_uuid: string };
+  target_uuid?: string;
+  destination?: "presentation" | "announcements";
 }
 
 export interface PlaylistDto {

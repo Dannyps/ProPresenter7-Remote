@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { startMockServer, type MockServer } from "../mock/node";
 import { Pro7HttpService } from "../src/services/pro7-http";
 import { bindService, createAppStore, selectLiveSlide, type AppState, type AppStore } from "../src/state/app-state";
-import { MockEngine } from "../mock/engine";
+import { MockEngine, type EngineOptions } from "../mock/engine";
 import { createHandler, handlerFetch } from "../mock/handler";
 
 const cleanups: (() => unknown)[] = [];
@@ -14,14 +14,14 @@ afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
 });
 
-async function setup(opts: { port?: number } = {}) {
-  const server = await startMockServer({ port: opts.port, engine: { autoplayMs: 0, tickMs: 200 } });
+async function setup(opts: { port?: number; api?: EngineOptions["api"] } = {}) {
+  const server = await startMockServer({ port: opts.port, engine: { autoplayMs: 0, tickMs: 200, api: opts.api } });
   cleanups.push(() => server.close());
   const service = new Pro7HttpService({ baseUrl: server.url, minBackoffMs: 100, maxBackoffMs: 300 });
   const store = createAppStore();
   cleanups.push(bindService(store, service), () => service.disconnect());
   service.connect();
-  await waitFor(store, (s) => s.connection.status === "connected" && !!s.presentation && s.timers.length > 0 && !!s.playlist);
+  await waitFor(store, (s) => s.connection.status === "connected" && !!s.presentation && s.timers.length > 0 && (opts.api === "7.9" || !!s.playlist));
   return { server, service, store };
 }
 
@@ -46,15 +46,15 @@ describe("Pro7HttpService against the mock", () => {
   it("syncs everything on connect", async () => {
     const { store } = await setup();
     const s = store.get();
-    expect(s.info?.name).toBe("ProPresenter");
+    expect(s.info?.name).toBe("Mock ProPresenter");
     expect(s.presentation?.id.name).toBe("Amazing Grace");
     expect(selectLiveSlide(s)?.slide.text).toMatch(/^Amazing grace/);
     expect(s.slideStatus.next?.text).toMatch(/^I once was lost/);
-    expect(s.timers.map((t) => t.kind)).toEqual(["countdown", "countdown", "countdownToTime", "elapsed"]);
-    expect(Object.keys(s.timerReadings)).toHaveLength(4);
+    expect(s.timers.map((t) => t.kind)).toEqual(["countdown", "countdown", "countdownToTime", "elapsed", "countdownToTime"]);
+    expect(Object.keys(s.timerReadings)).toHaveLength(5);
     expect(s.playlist?.items.length).toBeGreaterThan(3);
     expect(s.currentLook?.name).toBe("Normal");
-    expect(s.messages.length).toBe(3);
+    expect(s.messages.length).toBe(4);
     expect(s.clock).not.toBeNull();
   });
 
@@ -93,7 +93,43 @@ describe("Pro7HttpService against the mock", () => {
     await service.updateTimer(uuid, { kind: "elapsed", name: "Louvor longo", allowsOverrun: true, startSec: 60, endSec: null });
     const s = await waitFor(store, (st) => st.timers[1]?.kind === "elapsed");
     expect(s.timers[1]).toMatchObject({ elapsedStartSec: 60, elapsedEndSec: null });
-    expect(server.engine.topic("timers")).toHaveLength(4);
+    expect(server.engine.topic("timers")).toHaveLength(5);
+  });
+
+  it("finds the live slide in an arrangement that repeats groups", async () => {
+    const { store, server } = await setup();
+    const song = server.engine.presentations.find((p) => p.id?.name === "Blessed Assurance")!;
+    // The second time round the chorus: cue 9 of 14, though there are only 8 slides.
+    server.engine.trigger(song.id!.uuid, 9);
+    const s = await waitFor(store, (st) => st.presentation?.id.name === "Blessed Assurance" && st.slidePosition?.index === 9 && !!st.slideStatus.current?.text.startsWith("Praising"));
+    const live = selectLiveSlide(s)!;
+    expect(s.presentation!.groups.map((g) => g.name)).toEqual(["", "Verse 1", "Chorus", "Verse 2", "Chorus", "", ""]);
+    expect(live.group.name).toBe("Chorus");
+    expect(live.groupIndex).toBe(4);
+    expect(live.slide.text).toBe("Praising my Savior all the day long;");
+    expect(s.slideStatus.current!.text).toBe(live.slide.text);
+  });
+
+  it("agrees with ProPresenter on the live slide at every cue of every presentation", async () => {
+    const { store, server } = await setup();
+    for (const p of server.engine.presentations) {
+      const { total_cues } = p.arrangements!.at(-1)!;
+      for (let i = 0; i < total_cues; i++) {
+        server.engine.trigger(p.id!.uuid, i);
+        await waitFor(store, (s) => {
+          const live = selectLiveSlide(s);
+          return live?.presentation.id.uuid === p.id!.uuid && live.slide.index === i && live.slide.text === (s.slideStatus.current?.text ?? "");
+        });
+      }
+    }
+  });
+
+  it("still works with the older 7.9 format", async () => {
+    const { service, store } = await setup({ api: "7.9" });
+    await waitFor(store, (s) => selectLiveSlide(s)?.slide.index === 0 && s.timerReadings[s.timers[0]!.id.uuid]?.running === true);
+    const uuid = store.get().timers[0]!.id.uuid;
+    await service.updateTimer(uuid, { kind: "countdownToTime", name: "Fim", allowsOverrun: true, targetTimeSec: 45000 });
+    await waitFor(store, (s) => s.timers[0]!.targetTimeSec === 45000);
   });
 
   it("sets and clears the stage message, shows and hides messages", async () => {

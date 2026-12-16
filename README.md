@@ -45,7 +45,7 @@ npm install
 | App + mock ProPresenter (development) | `npm run dev:mock` | http://localhost:5173 |
 | App against a real ProPresenter (development) | `PP_TARGET=http://192.168.1.20:50001 npm run dev` | http://localhost:5173 |
 | App only (configure the host in Settings, or add `?demo=1`) | `npm run dev` | http://localhost:5173 |
-| Mock ProPresenter on its own | `npm run mock -- --port 50001 [--host 0.0.0.0] [--autoplay 8] [--no-cors]` | point the app at it |
+| Mock ProPresenter on its own | `npm run mock -- --port 50001 [--host 0.0.0.0] [--autoplay 8] [--no-cors] [--api 22.1\|7.9]` | point the app at it |
 | Tests | `npm test` | |
 | Typecheck, lint, tests | `npm run check` | |
 | Production build | `npm run build` (output in `dist/`) then `npm run preview` to try it | http://localhost:4173 |
@@ -53,9 +53,11 @@ npm install
 The dev servers listen on the network too, so phones and tablets on the same
 Wi-Fi can open the address Vite prints.
 
-The mock has four presentations, a playlist, four timers (one in each state:
-one about to overrun, one counting down, one counting to a time of day, and an
-elapsed one), messages, macros and looks. With autoplay on it advances a slide
+The mock speaks the format recorded from a real ProPresenter 22.1 (`--api 7.9`
+switches to the older published one). It has five presentations, one of them
+with an arrangement that repeats the chorus, two playlists, five timers (one
+about to overrun, one counting down, one counting to a time of day, an elapsed
+one and a stopped one), messages, props, macros and looks. With autoplay on it advances a slide
 every 8 seconds and moves through the playlist; reaching the sermon starts the
 sermon timer.
 
@@ -145,12 +147,22 @@ shown as they come, untranslated.
 
 ## Still to verify against a real ProPresenter
 
-The mock follows the 7.9 OpenAPI spec. A few details the spec leaves open are
-handled defensively and should be checked on site:
+The mock is checked against a recording of ProPresenter 22.1:
+`tests/fixtures/pp22.1-shapes.json` lists the fields and types it sent, without
+any content. To refresh it from a new recording, run
+`npx tsx mock/extract-shapes.ts <recording> tests/fixtures/pp22.1-shapes.json`.
+Recordings contain real names and lyrics, so `docs/api-capture/` is ignored by git.
 
+The recording was read-only, so these are still educated guesses:
+
+- How 22.1 answers commands: messages, timer start/stop/edit, stage layouts. The
+  app sends 24-hour times as `is_24_hour`, the name 22.1 itself uses, and falls
+  back to the 7.9 spec's `24_hour` if that is refused.
+- A timer past zero: the app expects the state `overrunning` and a negative time.
+- Whether thumbnail numbers follow the arrangement, as the live slide's number
+  does, or the presentation's plain slide order.
+- What `status/slide` says on the last slide or with the slide layer cleared.
 - Whether browsers can call the API directly (CORS); see above.
-- The exact timer time format (`00:05:00`, `-00:01:30`, fractional seconds are all accepted).
-- ProPresenter 22.1 has no `playlist/current` (GET or streamed); the app follows
-  `playlist/active` instead. If a host refuses any other streamed topic, the app
-  drops that topic and keeps the rest.
-- Thumbnail sizes and the stream's framing (blank-line separated JSON).
+
+22.1 has no `playlist/current`; the app follows `playlist/active`. If a host
+refuses any other streamed topic, the app drops that topic and keeps the rest.

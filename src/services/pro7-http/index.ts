@@ -18,6 +18,7 @@ import type {
   SlideStatusDto,
   StageLayoutDto,
   StageLayoutMapDto,
+  TimePeriodDto,
   TimerCurrentDto,
   TimerDto,
   VersionDto,
@@ -76,6 +77,8 @@ export class Pro7HttpService implements ProPresenterService {
   private topics: Topic[] = [...STREAM_TOPICS];
   private playlistUuid: string | null = null;
   private playlistLoad = 0;
+  /** Timers as last reported, for what an edit has to echo back. */
+  private timerDtos: TimerDto[] = [];
   /** Bumped whenever presentation content arrives, so thumbnails are refetched. */
   private imageGeneration = 0;
   private readonly blobCache = new Map<string, Promise<string>>();
@@ -246,7 +249,8 @@ export class Pro7HttpService implements ProPresenterService {
         e.emit("slideStatus", map.mapSlideStatus(data as SlideStatusDto));
         break;
       case "timers":
-        e.emit("timers", map.mapTimers(data as TimerDto[]));
+        this.timerDtos = Array.isArray(data) ? (data as TimerDto[]) : [];
+        e.emit("timers", map.mapTimers(this.timerDtos));
         break;
       case "timers/current":
         e.emit("timerReadings", map.mapTimerReadings(data as TimerCurrentDto[], this.opts.now()));
@@ -323,7 +327,19 @@ export class Pro7HttpService implements ProPresenterService {
   timer = (uuid: string, operation: TimerOperation) => this.api.send(`/v1/timer/${seg(uuid)}/${operation}`);
 
   updateTimer = async (uuid: string, edit: TimerEdit) => {
-    await this.api.send(`/v1/timer/${seg(uuid)}`, "PUT", map.timerEditDto(uuid, edit));
+    const index = this.timerDtos.find((t) => t.id?.uuid === uuid)?.id.index ?? 0;
+    const put = (period: TimePeriodDto) =>
+      this.api.send(`/v1/timer/${seg(uuid)}`, "PUT", map.timerEditDto(uuid, edit, index, period));
+    // The name for 24-hour time changed between versions. Use the one this host
+    // reports; if it reports none, try the current name and then the 7.9 one.
+    const reported = this.timerDtos.map((t) => t.count_down_to_time?.period).find((p) => p === "is_24_hour" || p === "24_hour");
+    try {
+      await put(reported ?? "is_24_hour");
+    } catch (err) {
+      const refused = err instanceof ApiError && (err.status === 400 || err.status === 422);
+      if (!refused || reported || edit.kind !== "countdownToTime") throw err;
+      await put("24_hour");
+    }
     // Not every ProPresenter version pushes "timers" after an edit; fetch it so the list is current.
     this.dispatch("timers", await this.api.getJson<unknown>("/v1/timers"));
   };

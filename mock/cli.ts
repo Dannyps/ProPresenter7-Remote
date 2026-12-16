@@ -1,6 +1,6 @@
 /**
  * Run the mock ProPresenter as a standalone server:
- *   npm run mock -- [--port 50001] [--host 0.0.0.0] [--autoplay 8] [--no-cors]
+ *   npm run mock -- [--port 50001] [--host 0.0.0.0] [--autoplay 8] [--no-cors] [--api 22.1|7.9]
  */
 import { startMockServer } from "./node";
 
@@ -15,7 +15,7 @@ const server = await startMockServer({
   port: Number(value("port", "50001")),
   host: value("host", "127.0.0.1"),
   cors: !flag("no-cors"),
-  engine: { autoplayMs: Number(value("autoplay", "8")) * 1000 },
+  engine: { autoplayMs: Number(value("autoplay", "8")) * 1000, api: value("api", "22.1") === "7.9" ? "7.9" : "22.1" },
 });
 
 console.log(`Mock ProPresenter listening on ${server.url}`);

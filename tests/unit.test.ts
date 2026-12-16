@@ -168,6 +168,27 @@ describe("mappers", () => {
     expect(findSlide(p, 2)?.group.name).toBe("C");
   });
 
+  it("reads the slide index in the 22.1 and the 7.9 format", () => {
+    const entry = { index: 2, presentation_id: { uuid: "p", name: "Song", index: 0 } };
+    expect(map.mapSlideIndex({ presentation_index: entry })).toEqual({ presentationUuid: "p", index: 2 });
+    expect(map.mapSlideIndex({ presentation: entry })).toEqual({ presentationUuid: "p", index: 2 });
+    expect(map.mapSlideIndex({ presentation_index: null })).toBeNull();
+  });
+
+  it("falls back to the plain group order when the arrangement in use isn't listed", () => {
+    const slide = (text: string) => ({ enabled: true, notes: "", text, label: "" });
+    const p = map.mapPresentation({
+      id: { uuid: "p", name: "Song", index: 0 },
+      has_timeline: false,
+      groups: [{ uuid: "a", name: "A", slides: [slide("\rone\r\ntwo")] }, { uuid: "b", name: "B", slides: [slide("\r")], color: { red: 0, green: 0, blue: 0, alpha: 0 } }],
+      arrangements: [{ id: { uuid: "x", name: "Master", index: 0 }, groups: ["b", "a"], total_cues: 2 }],
+      current_arrangement: "not-listed",
+    })!;
+    expect(p.groups.map((g) => g.name)).toEqual(["A", "B"]);
+    expect(p.groups.map((g) => g.slides[0]!.text)).toEqual(["one\ntwo", ""]);
+    expect(p.groups[1]!.color).toBeNull();
+  });
+
   it("maps every timer kind and reading", () => {
     const timers = map.mapTimers([
       { id: { uuid: "a", name: "A", index: 0 }, allows_overrun: true, countdown: { duration: 300 } },

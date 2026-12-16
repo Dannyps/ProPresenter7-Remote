@@ -3,7 +3,7 @@
  * Response so the same code serves Node (mock/node.ts) and runs in the browser
  * as the app's built-in demo.
  */
-import { EngineError, type MockEngine, TOPICS } from "./engine";
+import { EngineError, type MockEngine } from "./engine";
 
 export type Handler = (req: Request) => Promise<Response>;
 
@@ -24,14 +24,18 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
       }
     : {};
 
+  // ProPresenter ends every JSON body with a blank line, not only streamed ones.
   const json = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...corsHeaders } });
+    new Response(JSON.stringify(data) + "\r\n\r\n", { status, headers: { "Content-Type": "application/json", ...corsHeaders } });
   const empty = (status = 204) => new Response(null, { status, headers: corsHeaders });
+  // A real 404 has an empty body.
   const error = (status: number, message: string) =>
-    new Response(message, { status, headers: { "Content-Type": "text/plain", ...corsHeaders } });
+    new Response(status === 404 ? null : message, { status, headers: { "Content-Type": "text/plain", ...corsHeaders } });
 
   /** A never-ending chunked JSON response, one document per CRLF CRLF. */
-  const stream = (topics: string[], wrap: boolean) => {
+  const stream = (requested: string[], wrap: boolean) => {
+    // status/updates always carries the clock, asked for or not, and it comes first.
+    const topics = wrap ? ["timer/system_time", ...requested] : requested;
     let unsubscribe: (() => void) | null = null;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -49,7 +53,7 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
     });
     return new Response(body, {
       status: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders },
+      headers: { "Content-Type": wrap ? "application/octet-stream" : "application/json", ...corsHeaders },
     });
   };
 
@@ -77,7 +81,7 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
         }
         const paths = topics.map((t: string) => t.replace(/^\/?(v1\/)?/, ""));
         // Like ProPresenter, refuse the whole stream if any topic is unknown.
-        const unknown = paths.filter((t) => !(TOPICS as readonly string[]).includes(t));
+        const unknown = paths.filter((t) => !engine.isTopic(t));
         if (unknown.length) return json(unknown.map((t) => `URL: ${t}. Error: 404 Not Found`), 400);
         return stream(paths, true);
       },
@@ -92,6 +96,20 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
       /^\/v1\/stage\/screen\/([^/]+)\/layout\/([^/]+)$/,
       ([, screen, layout]) => (engine.setStageLayout(screen!, layout!), empty()),
     ],
+    ["GET", /^\/v1\/libraries$/, () => json(engine.libraries())],
+    ["GET", /^\/v1\/library\/([^/]+)$/, ([, id]) => json(engine.library(id!))],
+    // Nothing configured, as these are empty lists on a real machine too.
+    ["GET", /^\/v1\/(video_inputs|masks|themes)$/, () => json([])],
+    ["GET", /^\/v1\/playlist\/focused$/, () => json(engine.activePlaylistItem())],
+    // Gone in 22.1 (use playlist/active).
+    ["GET", /^\/v1\/playlist\/current$/, () => error(404, "")],
+    ["GET", /^\/v1\/presentation\/active$/, () => json(engine.topic("presentation/current"))],
+    ["GET", /^\/v1\/presentation\/focused$/, () => json(engine.focusedPresentation())],
+    ["GET", /^\/v1\/presentation\/(active|focused)\/timeline$/, () => json({ is_running: false, current_time: 0 })],
+    ["GET", /^\/v1\/presentation\/chord_chart$/, () => empty()],
+    ["GET", /^\/v1\/announcement\/active$/, () => json({ announcement: null })],
+    ["GET", /^\/v1\/transport\/(presentation|announcement|audio)\/auto_advance$/, () => json(false)],
+    ["GET", /^\/v1\/prop\/([^/]+)\/(trigger|clear)$/, ([, id, op]) => (engine.setProp(id!, op === "trigger"), empty())],
     ["GET", /^\/v1\/playlists$/, () => json(engine.playlists())],
     ["GET", /^\/v1\/playlist\/([^/]+)$/, ([, id]) => json(engine.playlistById(id!))],
     [
@@ -116,6 +134,7 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
     ],
     ["GET", /^\/v1\/clear\/layer\/([^/]+)$/, ([, layer]) => (engine.clearLayer(layer!), empty())],
     ["GET", /^\/v1\/timer\/([^/]+)\/(start|stop|reset)$/, ([, id, op]) => (engine.timerOp(id!, op!), empty())],
+    ["GET", /^\/v1\/timers\/(start|stop|reset)$/, ([, op]) => (engine.allTimersOp(op!), empty())],
     ["PUT", /^\/v1\/timer\/([^/]+)$/, async ([, id], req) => (engine.updateTimer(id!, await readJson(req)), empty())],
     [
       "PUT",
@@ -141,7 +160,7 @@ export function createHandler(engine: MockEngine, opts: HandlerOptions = {}): Ha
     ["GET", /^\/v1\/message\/([^/]+)\/clear$/, ([, id]) => (engine.clearMessage(id!), empty())],
     ["GET", /^\/v1\/macro\/([^/]+)\/trigger$/, ([, id]) => (engine.triggerMacro(id!), empty())],
     ["GET", /^\/v1\/look\/([^/]+)\/trigger$/, ([, id]) => (engine.triggerLook(id!), empty())],
-    ["GET", /^\/v1\/presentation\/([^/]+)$/, ([, uuid]) => json(engine.presentation(uuid!))],
+    ["GET", /^\/v1\/presentation\/([^/]+)$/, ([, uuid]) => json(engine.presentationById(uuid!))],
   ];
 
   return async (req) => {

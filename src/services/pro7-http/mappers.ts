@@ -25,6 +25,7 @@ import { LAYERS } from "../../domain/models";
 import { parseClockString } from "../../domain/time";
 import type {
   ColorDto,
+  GroupDto,
   IdDto,
   LayersDto,
   LookDto,
@@ -39,6 +40,7 @@ import type {
   SlideStatusEntryDto,
   StageLayoutDto,
   StageLayoutMapDto,
+  TimePeriodDto,
   TimerCurrentDto,
   TimerDto,
   VersionDto,
@@ -46,12 +48,13 @@ import type {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-export function mapId(dto: IdDto | undefined | null): ItemId {
+export function mapId(dto: Partial<IdDto> | undefined | null): ItemId {
   return { uuid: dto?.uuid ?? "", name: dto?.name ?? "", index: dto?.index ?? -1 };
 }
 
 export function mapColor(dto: ColorDto | undefined | null): Rgba | null {
-  if (!dto) return null;
+  // ProPresenter sends "no colour" as fully transparent black.
+  if (!dto || dto.alpha === 0) return null;
   return { r: dto.red ?? 0, g: dto.green ?? 0, b: dto.blue ?? 0, a: dto.alpha ?? 1 };
 }
 
@@ -66,17 +69,31 @@ export function mapVersion(dto: VersionDto): HostInfo {
   };
 }
 
+/** Slide text with plain \n line breaks and no blank lines around it (ProPresenter sends \r, \r\n and leading \r). */
+function cleanText(text: string | undefined | null): string {
+  return (text ?? "").replace(/\r\n?|\u2028|\u2029|\v/g, "\n").replace(/^\s*\n|\s+$/g, "");
+}
+
+/** The groups in the order they are played. Cue indexes count along this order. */
+function arrangedGroups(dto: PresentationDto): GroupDto[] {
+  const current = dto.arrangements?.find((a) => a.id?.uuid === dto.current_arrangement);
+  if (!current) return dto.groups;
+  const byUuid = new Map(dto.groups.map((g) => [g.uuid, g]));
+  const arranged = (current.groups ?? []).flatMap((uuid) => byUuid.get(uuid) ?? []);
+  return arranged.length ? arranged : dto.groups;
+}
+
 export function mapPresentation(dto: PresentationDto | null | undefined): Presentation | null {
   if (!dto || !Array.isArray(dto.groups)) return null;
   let index = 0;
-  const groups = dto.groups.map((g) => ({
+  const groups = arrangedGroups(dto).map((g) => ({
     name: g.name ?? "",
     color: mapColor(g.color),
     slides: (g.slides ?? []).map((s) => ({
       index: index++,
       label: s.label ?? "",
-      text: s.text ?? "",
-      notes: s.notes ?? "",
+      text: cleanText(s.text),
+      notes: cleanText(s.notes),
       enabled: s.enabled !== false,
       color: mapColor(s.color),
     })),
@@ -89,7 +106,7 @@ export function mapPresentationCurrent(dto: PresentationCurrentDto | null): Pres
 }
 
 export function mapSlideIndex(dto: SlideIndexDto | null): SlidePosition | null {
-  const p = dto?.presentation;
+  const p = dto?.presentation_index ?? dto?.presentation;
   if (!p || typeof p.index !== "number") return null;
   return { presentationUuid: p.presentation_id?.uuid ?? "", index: p.index };
 }
@@ -97,7 +114,7 @@ export function mapSlideIndex(dto: SlideIndexDto | null): SlidePosition | null {
 function mapSlideText(dto: SlideStatusEntryDto | null | undefined): SlideText | null {
   if (!dto) return null;
   if (!dto.uuid && !dto.text && !dto.notes) return null;
-  return { uuid: dto.uuid ?? "", text: dto.text ?? "", notes: dto.notes ?? "" };
+  return { uuid: dto.uuid ?? "", text: cleanText(dto.text), notes: cleanText(dto.notes) };
 }
 
 export function mapSlideStatus(dto: SlideStatusDto | null): SlideStatus {
@@ -189,14 +206,14 @@ export function mapLayers(dto: LayersDto | null): LayerStatus {
   return out;
 }
 
-/** The PUT /v1/timer/{id} body for an edit. */
-export function timerEditDto(uuid: string, edit: TimerEdit): TimerDto {
-  const base: TimerDto = { id: { uuid, name: edit.name, index: 0 }, allows_overrun: edit.allowsOverrun };
+/** The PUT /v1/timer/{id} body for an edit. `period` is this host's name for 24-hour time. */
+export function timerEditDto(uuid: string, edit: TimerEdit, index = 0, period: TimePeriodDto = "is_24_hour"): TimerDto {
+  const base: TimerDto = { id: { uuid, name: edit.name, index }, allows_overrun: edit.allowsOverrun };
   switch (edit.kind) {
     case "countdown":
       return { ...base, countdown: { duration: Math.round(edit.durationSec) } };
     case "countdownToTime":
-      return { ...base, count_down_to_time: { time_of_day: Math.round(edit.targetTimeSec), period: "24_hour" } };
+      return { ...base, count_down_to_time: { time_of_day: Math.round(edit.targetTimeSec), period } };
     case "elapsed":
       return { ...base, elapsed: { start_time: Math.round(edit.startSec), end_time: edit.endSec === null ? null : Math.round(edit.endSec) } };
   }

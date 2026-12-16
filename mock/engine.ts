@@ -1,10 +1,17 @@
 /**
  * In-memory stand-in for a running ProPresenter: presentations, a playlist,
  * timers that really tick, messages, macros, looks and output layers. It
- * speaks the official API's wire format, so the real service implementation
- * can be developed and tested against it. Runs in Node and in the browser.
+ * speaks the wire format recorded from a real ProPresenter 22.1, so the real
+ * service implementation can be developed and tested against it; the shapes are
+ * checked by tests/mock-fidelity.test.ts. Pass api: "7.9" for the older format
+ * in the published spec. Runs in Node and in the browser.
+ *
+ * Not covered by the recording, so educated guesses: how commands answer, the
+ * "overrunning" state, count-up timers, and thumbnail indexes following the
+ * arrangement.
  */
 import type {
+  ArrangementDto,
   ColorDto,
   IdDto,
   LookDto,
@@ -32,6 +39,17 @@ export const TOPICS = [
   "status/layers",
   "stage/layout_map",
   "timer/video_countdown",
+  "props",
+  "capture/status",
+  "status/screens",
+  "status/stage_screens",
+  "status/audience_screens",
+  "transport/presentation/current",
+  "transport/presentation/time",
+  "transport/announcement/current",
+  "transport/announcement/time",
+  "transport/audio/current",
+  "transport/audio/time",
 ] as const;
 export type MockTopic = (typeof TOPICS)[number];
 
@@ -41,7 +59,12 @@ export interface EngineOptions {
   autoplayMs?: number;
   /** How often timers/current and the clock are pushed. */
   tickMs?: number;
+  /** Whose wire format to speak (default "22.1", as recorded). */
+  api?: "22.1" | "7.9";
 }
+
+/** The background video on the media layer: loops, so its countdown always moves. */
+const CLIP = { name: "Fundo_azul_loop.mp4", duration: 210.0435 };
 
 type Push = (topic: MockTopic, data: unknown) => void;
 
@@ -56,6 +79,7 @@ interface TimerState {
 interface PlaylistEntry {
   id: IdDto;
   type: "header" | "presentation";
+  color?: ColorDto;
   presentationUuid?: string;
 }
 
@@ -78,7 +102,7 @@ export class EngineError extends Error {
 }
 
 /** Resolve an API id parameter, which may be a UUID, a name or an index. */
-function findById<T>(items: T[], id: string, getId: (t: T) => IdDto): T {
+function findById<T>(items: T[], id: string, getId: (t: T) => { uuid: string; name?: string }): T {
   const found =
     items.find((t) => getId(t).uuid === id) ??
     items.find((t) => getId(t).name === id) ??
@@ -91,6 +115,7 @@ export class MockEngine {
   readonly now: () => number;
   private readonly autoplayMs: number;
   private readonly tickMs: number;
+  private readonly api: "22.1" | "7.9";
   private intervals: ReturnType<typeof setInterval>[] = [];
   private subscribers = new Set<{ topics: Set<MockTopic>; push: Push }>();
 
@@ -102,6 +127,12 @@ export class MockEngine {
   private readonly looks: LookDto[];
   private currentLook: LookDto;
   private readonly playlist: { id: IdDto; items: PlaylistEntry[] };
+  private readonly otherPlaylist: { id: IdDto; items: PlaylistEntry[] };
+  private readonly clipUuid = fakeUuid("clip");
+  private readonly props: { id: IdDto; is_active: boolean }[] = ["Logótipo", "Relógio"].map((name, i) => ({
+    id: { uuid: fakeUuid(`prop${i}`), name, index: i },
+    is_active: false,
+  }));
 
   private activeUuid: string | null;
   private slideIndex = 0;
@@ -111,6 +142,9 @@ export class MockEngine {
   /** Layout UUID per stage screen UUID. */
   private readonly layoutMap = new Map<string, string>();
   private readonly startedAt: number;
+  private readonly libraryUuid = fakeUuid("library");
+  private readonly screenUuids = ["screen0", "screen1", "screen2"].map(fakeUuid);
+  private readonly folderUuid = fakeUuid("folder");
   private readonly layers: Record<LayerName, boolean> = {
     audio: false,
     props: false,
@@ -125,6 +159,7 @@ export class MockEngine {
     this.now = opts.now ?? Date.now;
     this.autoplayMs = opts.autoplayMs ?? 0;
     this.tickMs = opts.tickMs ?? 1000;
+    this.api = opts.api ?? "22.1";
 
     this.presentations = buildPresentations();
     this.messages = buildMessages();
@@ -143,6 +178,7 @@ export class MockEngine {
     const header = (name: string, index: number): PlaylistEntry => ({
       id: { uuid: fakeUuid(`h${name}`), name, index },
       type: "header",
+      color: { red: 1, green: 0.549, blue: 0, alpha: 1 },
     });
     const item = (name: string, index: number): PlaylistEntry => ({
       id: { uuid: fakeUuid(`i${name}`), name, index },
@@ -157,10 +193,12 @@ export class MockEngine {
         header("Louvor", 2),
         item("Amazing Grace", 3),
         item("Holy, Holy, Holy", 4),
-        header("Palavra", 5),
-        item("Pregação", 6),
+        item("Blessed Assurance", 5),
+        header("Palavra", 6),
+        item("Pregação", 7),
       ],
     };
+    this.otherPlaylist = { id: { uuid: fakeUuid("playlist2"), name: "Ensaio", index: 1 }, items: [item("Holy, Holy, Holy", 0)] };
 
     // A service already under way, so every timer state is visible at once:
     // the sermon timer starts with 90 s left and overruns shortly after.
@@ -169,7 +207,7 @@ export class MockEngine {
     const startAt = new Date(t + 25 * 60 * 1000);
     this.timers[2]!.dto.count_down_to_time = {
       time_of_day: startAt.getHours() * 3600 + startAt.getMinutes() * 60,
-      period: "24_hour",
+      period: "is_24_hour",
     };
     this.activeUuid = byName("Amazing Grace").id!.uuid;
     this.startTimer(this.timers[0]!, t, 30 * 60 * 1000 - 90 * 1000);
@@ -180,7 +218,7 @@ export class MockEngine {
 
   start(): void {
     if (this.intervals.length) return;
-    this.intervals.push(setInterval(() => this.notify("timers/current", "timer/system_time", "timer/video_countdown"), this.tickMs));
+    this.intervals.push(setInterval(() => this.tick(), this.tickMs));
     if (this.autoplayMs > 0) this.intervals.push(setInterval(() => this.autoplay(), this.autoplayMs));
   }
 
@@ -193,7 +231,7 @@ export class MockEngine {
 
   /** Subscribe to topics; current values are pushed immediately. */
   subscribe(topics: string[], push: Push): () => void {
-    const valid = new Set(topics.filter((t): t is MockTopic => (TOPICS as readonly string[]).includes(t)));
+    const valid = new Set(topics.filter((t): t is MockTopic => this.isTopic(t)));
     const sub = { topics: valid, push };
     this.subscribers.add(sub);
     for (const topic of valid) push(topic, this.topic(topic));
@@ -206,28 +244,43 @@ export class MockEngine {
     return this.subscribers.size;
   }
 
+  /** What ProPresenter pushes every second: the clock always, the rest only while it moves. */
+  private tick(): void {
+    this.notify("timer/system_time");
+    if (this.timers.some((t) => t.running)) this.notify("timers/current");
+    if (this.layers.media) this.notify("timer/video_countdown", "transport/presentation/time");
+  }
+
   private notify(...topics: MockTopic[]): void {
     for (const sub of this.subscribers) {
       for (const topic of topics) if (sub.topics.has(topic)) sub.push(topic, this.topic(topic));
     }
   }
 
+  /** Whether this version streams (and GETs) the topic. playlist/active came after 7.9. */
   isTopic(topic: string): topic is MockTopic {
+    if (this.api === "7.9" && topic === "playlist/active") return false;
     return (TOPICS as readonly string[]).includes(topic);
   }
 
   topic(topic: MockTopic): unknown {
     switch (topic) {
       case "presentation/current":
-        return { presentation: this.active() ?? null };
+        return { presentation: this.activeWire() };
       case "presentation/slide_index": {
         const p = this.active();
-        return { presentation: p ? { index: this.slideIndex, presentation_id: p.id } : null };
+        if (this.api === "7.9") return { presentation: p ? { index: this.slideIndex, presentation_id: p.id } : null };
+        const total = p ? this.slideCount(p) : 0;
+        return {
+          presentation_index: p
+            ? { index: this.slideIndex, presentation_id: p.id, total_cues: total, remaining_cues: total - this.slideIndex - 1 }
+            : null,
+        };
       }
       case "status/slide":
         return this.slideStatus();
       case "timers":
-        return this.timers.map((t) => t.dto);
+        return this.timers.map((t) => this.timerConfig(t.dto));
       case "timers/current":
         return this.timers.map((t) => this.timerCurrent(t));
       case "timer/system_time":
@@ -235,14 +288,15 @@ export class MockEngine {
       case "stage/message":
         return this.stageMessage;
       case "messages":
-        return this.messages;
+        if (this.api === "7.9") return this.messages.map(({ id, message, tokens, theme }) => ({ id, message, tokens, theme }));
+        return this.messages.map((m) => ({ ...m, is_active: this.activeMessages.has(m.id.uuid) }));
       case "playlist/active":
         return {
-          presentation: { playlist: this.playlist.id, item: null, playlist_item: null },
+          presentation: this.activePlaylistItem(),
           announcements: { playlist: null, item: null, playlist_item: null },
         };
       case "look/current":
-        return this.currentLook;
+        return this.lookWire(this.currentLook);
       case "status/layers":
         return { ...this.layers };
       case "stage/layout_map":
@@ -251,21 +305,42 @@ export class MockEngine {
           layout: this.stageLayouts.find((l) => l.uuid === this.layoutMap.get(screen.uuid)) ?? null,
         }));
       case "timer/video_countdown": {
-        // A 3:30 clip that loops, so the countdown always moves.
-        const left = 210 - (Math.floor((this.now() - this.startedAt) / 1000) % 210);
+        const left = this.layers.media ? Math.floor(CLIP.duration - this.clipTime()) : 0;
         return `0:${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
       }
+      case "props":
+        return this.props.map((p) => ({ ...p, auto_clear_enabled: false, auto_clear_duration: 0, transition: null }));
+      case "capture/status":
+        return { status: "inactive", capture_time: "0:00", status_text: "" };
+      case "status/screens":
+        return this.screens();
+      case "status/stage_screens":
+      case "status/audience_screens":
+        return true;
+      case "transport/presentation/current":
+        return this.layers.media
+          ? { is_playing: true, uuid: this.clipUuid, name: CLIP.name, artist: "", audio_only: false, duration: CLIP.duration }
+          : idleTransport();
+      case "transport/presentation/time":
+        return this.layers.media ? this.clipTime() : 0;
+      case "transport/announcement/current":
+      case "transport/audio/current":
+        return idleTransport();
+      case "transport/announcement/time":
+      case "transport/audio/time":
+        return 0;
     }
   }
 
   // ---- queries -----------------------------------------------------------
 
   version(): VersionDto {
+    // "name" is the computer's name; "host_description" the product and version.
     return {
-      name: "ProPresenter",
-      platform: "mac",
-      os_version: "14.5.0",
-      host_description: "Mock ProPresenter (propresenter-remote dev server)",
+      name: "Mock ProPresenter",
+      platform: "win",
+      os_version: "10.0.26300",
+      host_description: `ProPresenter ${this.api}`,
       api_version: "v1",
     };
   }
@@ -274,18 +349,68 @@ export class MockEngine {
     return findById(this.presentations, uuid, (p) => p.id!);
   }
 
+  /** GET /v1/presentation/{uuid}. */
+  presentationById(uuid: string): unknown {
+    return { presentation: this.presentationWire(this.presentation(uuid)) };
+  }
+
+  /** GET /v1/presentation/focused. The mock's operator always has the live one selected. */
+  focusedPresentation(): IdDto | null {
+    return this.active()?.id ?? null;
+  }
+
   playlistById(id: string): PlaylistDto {
-    if (id !== this.playlist.id.uuid && id !== this.playlist.id.name && id !== "0") {
-      throw new EngineError(404, `No playlist "${id}"`);
-    }
+    const playlist = findById([this.playlist, this.otherPlaylist], id, (p) => p.id);
+    return { id: playlist.id, items: playlist.items.map((i) => this.playlistItemWire(i)) };
+  }
+
+  /** Playlists sit in a tree of folders ("group"). */
+  playlists(): unknown {
+    const leaf = (id: IdDto) => ({ id, field_type: "playlist", children: [] });
+    return [
+      { id: { uuid: this.folderUuid, name: "Domingos", index: 0 }, field_type: "group", children: [leaf(this.playlist.id), leaf(this.otherPlaylist.id)] },
+    ];
+  }
+
+  /** GET /v1/playlist/focused: the active one without the presentation/announcements wrapper. */
+  activePlaylistItem(): unknown {
+    const item = this.playlist.items.find((i) => i.presentationUuid && i.presentationUuid === this.activeUuid);
+    return { playlist: this.playlist.id, item: item?.id ?? null, playlist_item: item ? this.playlistItemWire(item) : null };
+  }
+
+  private playlistItemWire(i: PlaylistEntry): PlaylistDto["items"][number] {
+    const base = { id: i.id, type: i.type, is_hidden: false, is_pco: false };
+    if (!i.presentationUuid) return { ...base, header_color: i.color, destination: "presentation" };
+    const p = this.presentation(i.presentationUuid);
+    const arrangement = this.arrangement(p);
     return {
-      id: this.playlist.id,
-      items: this.playlist.items.map((i) => ({ id: i.id, type: i.type, is_hidden: false, is_pco: false })),
+      ...base,
+      presentation_info: {
+        presentation_uuid: i.presentationUuid,
+        arrangement_name: arrangement && arrangement.id.uuid !== p.id!.uuid ? arrangement.id.name : "",
+        arrangement_uuid: arrangement?.id.uuid ?? "",
+      },
+      target_uuid: i.presentationUuid,
+      destination: "presentation",
     };
   }
 
-  playlists(): unknown {
-    return [{ id: this.playlist.id, type: "playlist" }];
+  libraries(): IdDto[] {
+    return [{ uuid: this.libraryUuid, name: "Demo", index: 0 }];
+  }
+
+  library(id: string): unknown {
+    findById(this.libraries(), id, (l) => l);
+    return { update_type: "all", items: this.presentations.map((p, index) => ({ ...p.id!, index })) };
+  }
+
+  screens(): unknown {
+    const screen = (name: string, index: number, type: string) => ({
+      id: { uuid: this.screenUuids[index]!, name, index },
+      size: { width: 1920, height: 1080 },
+      screen_type: type,
+    });
+    return [screen("Sala", 0, "audience"), screen("Livestream", 1, "audience"), screen("Stage Screen", 2, "stage")];
   }
 
   macroList(): MacroDto[] {
@@ -297,7 +422,12 @@ export class MockEngine {
   }
 
   lookList(): LookDto[] {
-    return this.looks.map((l) => ({ ...l, screens: [] }));
+    return this.looks.map((l) => this.lookWire(l));
+  }
+
+  private lookWire(l: LookDto): LookDto {
+    const screen = { video_input: true, media: true, slide: true, announcements: true, props: true, messages: true, presentation: "", mask: "" };
+    return { ...l, screens: [screen, screen] } as LookDto;
   }
 
   /** SVG rendering of a cue, standing in for ProPresenter's JPEG thumbnails. */
@@ -308,7 +438,7 @@ export class MockEngine {
     const { slide, groupColor } = located;
     const w = 640;
     const h = 360;
-    const lines = slide.text.split(/\n/);
+    const lines = slide.text.trim().split(/\r\n|\r|\n/);
     const longest = Math.max(1, ...lines.map((l) => l.length));
     // Fit the longest line into ~90% of the width (serif glyphs ≈ 0.5em wide).
     const fontSize = Math.min(lines.length > 2 ? 26 : 32, Math.floor((w * 0.9) / (longest * 0.5)));
@@ -355,8 +485,8 @@ export class MockEngine {
   }
 
   triggerPlaylistItem(playlistId: string, itemId: string, cue: number): void {
-    this.playlistById(playlistId);
-    const item = findById(this.playlist.items, itemId, (i) => i.id);
+    const playlist = findById([this.playlist, this.otherPlaylist], playlistId, (p) => p.id);
+    const item = findById(playlist.items, itemId, (i) => i.id);
     if (!item.presentationUuid) throw new EngineError(400, "Item has no cues");
     this.trigger(item.presentationUuid, cue);
   }
@@ -364,8 +494,17 @@ export class MockEngine {
   clearLayer(layer: string): void {
     if (!(LAYER_NAMES as readonly string[]).includes(layer)) throw new EngineError(400, `No layer "${layer}"`);
     this.layers[layer as LayerName] = false;
-    if (layer === "messages") this.activeMessages.clear();
-    this.notify("status/layers", ...(layer === "slide" ? (["status/slide"] as const) : []));
+    this.notify("status/layers");
+    if (layer === "slide") this.notify("status/slide");
+    if (layer === "media") this.notify("timer/video_countdown", "transport/presentation/current", "transport/presentation/time");
+    if (layer === "messages") {
+      this.activeMessages.clear();
+      this.notify("messages");
+    }
+    if (layer === "props") {
+      for (const p of this.props) p.is_active = false;
+      this.notify("props");
+    }
   }
 
   timerOp(id: string, op: string): void {
@@ -385,7 +524,19 @@ export class MockEngine {
     } else {
       throw new EngineError(400, `Unknown timer operation "${op}"`);
     }
-    this.notify("timers/current");
+    // Starting or stopping re-sends the configuration too.
+    this.notify("timers", "timers/current");
+  }
+
+  /** GET /v1/timers/{operation}: every timer at once. */
+  allTimersOp(op: string): void {
+    for (const t of this.timers) this.timerOp(t.dto.id.uuid, op);
+  }
+
+  setProp(id: string, on: boolean): void {
+    findById(this.props, id, (p) => p.id).is_active = on;
+    this.layers.props = this.props.some((p) => p.is_active);
+    this.notify("props", "status/layers");
   }
 
   /** PUT /v1/timer/{id}: replace the timer's configuration, keeping its run state. */
@@ -398,6 +549,13 @@ export class MockEngine {
     if (kinds.length !== 1) throw new EngineError(400, "Expected exactly one of countdown, count_down_to_time, elapsed");
     if (b.countdown && !(Number.isInteger(b.countdown.duration) && b.countdown.duration >= 0)) {
       throw new EngineError(400, "countdown.duration must be a non-negative integer");
+    }
+    if (b.count_down_to_time) {
+      const { time_of_day, period } = b.count_down_to_time;
+      const periods = ["am", "pm", this.api === "7.9" ? "24_hour" : "is_24_hour"];
+      if (!Number.isInteger(time_of_day) || !periods.includes(period)) {
+        throw new EngineError(400, `count_down_to_time needs an integer time_of_day and a period in ${periods.join(", ")}`);
+      }
     }
     const name = typeof b.id?.name === "string" && b.id.name.trim() ? b.id.name.trim() : t.dto.id.name;
     t.dto = {
@@ -443,7 +601,7 @@ export class MockEngine {
     const m = findById(this.messages, id, (x) => x.id);
     this.activeMessages.delete(m.id.uuid);
     this.layers.messages = this.activeMessages.size > 0;
-    this.notify("status/layers");
+    this.notify("messages", "status/layers");
   }
 
   triggerMacro(id: string): void {
@@ -481,13 +639,49 @@ export class MockEngine {
     return this.presentations.find((p) => p.id?.uuid === this.activeUuid);
   }
 
+  private arrangement(p: PresentationDto): ArrangementDto | undefined {
+    return p.arrangements?.find((a) => a.id.uuid === p.current_arrangement);
+  }
+
+  /** Groups in playing order; cue indexes count along it. */
+  private playedGroups(p: PresentationDto): PresentationDto["groups"] {
+    const order = this.arrangement(p)?.groups;
+    return order ? order.map((uuid) => p.groups.find((g) => g.uuid === uuid)!) : p.groups;
+  }
+
   private slideCount(p: PresentationDto): number {
-    return p.groups.reduce((n, g) => n + g.slides.length, 0);
+    return this.playedGroups(p).reduce((n, g) => n + g.slides.length, 0);
+  }
+
+  private presentationWire(p: PresentationDto): PresentationDto {
+    if (this.api !== "7.9") return p;
+    // The 7.9 spec knows no arrangements: groups come in playing order.
+    const groups = this.playedGroups(p).map(({ name, color, slides }) => ({ name, color, slides }));
+    return { id: p.id, groups, has_timeline: p.has_timeline, presentation_path: p.presentation_path, destination: p.destination };
+  }
+
+  /** presentation/current: its id carries the index of the playlist item, unlike everywhere else. */
+  private activeWire(): PresentationDto | null {
+    const p = this.active();
+    if (!p) return null;
+    const index = this.playlist.items.find((i) => i.presentationUuid === p.id!.uuid)?.id.index ?? 0;
+    return { ...this.presentationWire(p), id: { ...p.id!, index } };
+  }
+
+  private timerConfig(dto: TimerDto): TimerDto {
+    const c = dto.count_down_to_time;
+    if (this.api !== "7.9" || c?.period !== "is_24_hour") return dto;
+    return { ...dto, count_down_to_time: { ...c, period: "24_hour" } };
+  }
+
+  /** Seconds into the looping clip. */
+  private clipTime(): number {
+    return ((this.now() - this.startedAt) / 1000) % CLIP.duration;
   }
 
   private slideAt(p: PresentationDto, index: number): { slide: SlideDto; groupColor: PresentationDto["groups"][number]["color"] } | null {
     let i = 0;
-    for (const g of p.groups) {
+    for (const g of this.playedGroups(p)) {
       for (const s of g.slides) {
         if (i++ === index) return { slide: s, groupColor: g.color };
       }
@@ -503,7 +697,7 @@ export class MockEngine {
     const p = this.active();
     const entry = (index: number) => {
       const s = p && this.slideAt(p, index);
-      return s ? { text: s.slide.text, notes: s.slide.notes, uuid: this.slideUuid(p, index) } : null;
+      return s ? { text: s.slide.text.trim(), notes: s.slide.notes, uuid: this.slideUuid(p, index) } : null;
     };
     const current = this.layers.slide ? entry(this.slideIndex) : null;
     return { current, next: entry(this.slideIndex + 1) };
@@ -514,8 +708,9 @@ export class MockEngine {
     this.activeUuid = uuid;
     this.slideIndex = index;
     this.layers.slide = true;
+    // Separate frames, and the index can come before the presentation it refers to.
     const topics: MockTopic[] = ["presentation/slide_index", "status/slide", "status/layers"];
-    if (changed) topics.unshift("presentation/current");
+    if (changed) topics.splice(1, 0, "presentation/current", "playlist/active");
     this.notify(...topics);
   }
 
@@ -532,7 +727,7 @@ export class MockEngine {
     const before = this.active()?.id?.name;
     this.next();
     const after = this.active()?.id?.name;
-    if (after === "Pregação" && before !== after) this.triggerMacro(this.macros[2]!.id.uuid);
+    if (after === "Pregação" && before !== after) this.triggerMacro("Pregação");
   }
 
   private startTimer(t: TimerState, now: number, accumulatedMs: number): void {
@@ -547,10 +742,13 @@ export class MockEngine {
     let ms: number;
     if (t.dto.countdown) {
       ms = t.dto.countdown.duration * 1000 - ran;
+    } else if (t.dto.count_down_to_time && !t.running) {
+      // Stopped, it shows the time of day it counts to: 05:25:00 for 05:25.
+      ms = secondsOfDay(t.dto.count_down_to_time) * 1000;
     } else if (t.dto.count_down_to_time) {
       const d = new Date(now);
       const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-      let target = midnight + t.dto.count_down_to_time.time_of_day * 1000;
+      let target = midnight + secondsOfDay(t.dto.count_down_to_time) * 1000;
       if (target < now - 12 * 3600 * 1000) target += 24 * 3600 * 1000;
       ms = target - now;
     } else {
@@ -560,8 +758,20 @@ export class MockEngine {
       if (typeof end === "number" && !t.dto.allows_overrun) ms = Math.min(ms, end * 1000);
     }
     if (!t.dto.allows_overrun && ms < 0) ms = 0;
-    return { id: t.dto.id, time: formatWireTime(ms), is_active: t.running };
+    if (this.api === "7.9") return { id: t.dto.id, time: formatWireTime(ms), is_active: t.running };
+    const state = !t.running ? "stopped" : ms < 0 ? "overrunning" : "running";
+    return { id: t.dto.id, time: formatWireTime(ms), state };
   }
+}
+
+function secondsOfDay({ time_of_day, period }: NonNullable<TimerDto["count_down_to_time"]>): number {
+  if (period === "pm") return (time_of_day % 43200) + 43200;
+  return period === "am" ? time_of_day % 43200 : time_of_day;
+}
+
+/** What a transport reports with nothing on its layer. */
+function idleTransport() {
+  return { is_playing: false, uuid: "", name: "", artist: "", audio_only: false, duration: 0 };
 }
 
 /** ProPresenter-style "HH:MM:SS" with a leading "-" when negative. */
