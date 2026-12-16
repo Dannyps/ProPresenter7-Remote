@@ -169,6 +169,14 @@ export const en = {
     linkStage: "Stage screen",
     copy: "Copy",
     copied: "Copied",
+    log: "Connection log",
+    logHint:
+      "Everything exchanged with ProPresenter is recorded, to help improve the app offline. It stays in this browser until you download or delete it. It contains slide text, messages and names, so share it with care.",
+    logSize: (mb: string) => `${mb} MB recorded`,
+    logUnavailable: "This browser isn't letting the app keep a log.",
+    logDownload: "Download log",
+    logClear: "Delete log",
+    logClearConfirm: "Delete the connection log from this browser?",
     save: "Save and open",
   },
 };

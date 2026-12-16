@@ -145,12 +145,25 @@ the team uses them; a test enforces that too. To add a language, copy `pt-PT.ts`
 it in `src/i18n/index.ts`. Errors reported by ProPresenter or the network are
 shown as they come, untranslated.
 
+## Connection log
+
+Whenever the app talks to a ProPresenter on the network, it keeps everything
+sent and received, with times: requests, commands, answers, errors and the live
+update stream as it arrived. The built-in demo isn't logged, and neither are
+slide thumbnails, which the browser loads by itself.
+
+The log stays in that browser (up to 200 MB, then the oldest entries go). Use
+**Settings › Connection log** to download or delete it. The file has one JSON
+object per line; `src/lib/traffic-log.ts` describes them. It contains real names
+and lyrics, so don't commit it.
+
 ## Still to verify against a real ProPresenter
 
 The mock is checked against a recording of ProPresenter 22.1:
 `tests/fixtures/pp22.1-shapes.json` lists the fields and types it sent, without
 any content. To refresh it from a new recording, run
-`npx tsx mock/extract-shapes.ts <recording> tests/fixtures/pp22.1-shapes.json`.
+`npx tsx mock/extract-shapes.ts <recording>... tests/fixtures/pp22.1-shapes.json`.
+A recording is a capture folder or a connection log from the app.
 Recordings contain real names and lyrics, so `docs/api-capture/` is ignored by git.
 
 The recording was read-only, so these are still educated guesses:

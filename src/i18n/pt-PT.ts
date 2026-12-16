@@ -174,6 +174,14 @@ export const ptPT: Messages = {
     linkStage: "Ecrã de palco",
     copy: "Copiar",
     copied: "Copiado",
+    log: "Registo da ligação",
+    logHint:
+      "Tudo o que é trocado com o ProPresenter fica registado, para ajudar a melhorar a aplicação offline. Fica só neste navegador até o descarregar ou apagar. Contém texto dos slides, mensagens e nomes, por isso partilhe-o com cuidado.",
+    logSize: (mb) => `${mb} MB registados`,
+    logUnavailable: "Este navegador não permite guardar o registo.",
+    logDownload: "Descarregar registo",
+    logClear: "Apagar registo",
+    logClearConfirm: "Apagar o registo da ligação deste navegador?",
     save: "Guardar e abrir",
   },
 };

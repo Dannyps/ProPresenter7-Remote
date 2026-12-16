@@ -1,6 +1,6 @@
 import type { Config } from "../../config";
 import type { HostInfo } from "../../domain/models";
-import { t, type LangSetting } from "../../i18n";
+import { locale, t, type LangSetting } from "../../i18n";
 import type { UiContext } from "../context";
 import { button, h, replace } from "../dom";
 import { header, type HeaderLinks } from "../components/header";
@@ -12,6 +12,8 @@ export interface SettingsDeps {
   /** Shareable URL that configures a screen with these settings. */
   linkFor(config: Config, mode: "operator" | "stage"): string;
   firstRun: boolean;
+  /** The connection log kept in this browser. */
+  log: { size(): Promise<number>; export(): Promise<Blob>; clear(): Promise<void> };
 }
 
 /** Where ProPresenter is, which timer to feature, thresholds, theme, language. */
@@ -120,6 +122,28 @@ export function settingsView(ctx: UiContext, links: HeaderLinks, deps: SettingsD
     }
   });
 
+  const logSize = h("span", { class: "muted", attrs: { role: "status" } });
+  const showLogSize = () =>
+    deps.log.size().then(
+      (bytes) => (logSize.textContent = s.logSize((bytes / 1024 / 1024).toLocaleString(locale(), { maximumFractionDigits: 2 }))),
+      () => (logSize.textContent = s.logUnavailable),
+    );
+  void showLogSize();
+  const downloadLog = button(s.logDownload, async () => {
+    try {
+      const url = URL.createObjectURL(await deps.log.export());
+      h("a", { href: url, download: `pp-remote-log-${new Date().toISOString().slice(0, 16).replace(":", "")}.jsonl` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      logSize.textContent = s.logUnavailable;
+    }
+  });
+  const clearLog = button(s.logClear, async () => {
+    if (!confirm(s.logClearConfirm)) return;
+    await deps.log.clear().catch(() => {});
+    void showLogSize();
+  });
+
   const form = h(
     "form",
     { class: "settings-form" },
@@ -143,6 +167,13 @@ export function settingsView(ctx: UiContext, links: HeaderLinks, deps: SettingsD
     ),
     h("fieldset", null, h("legend", null, s.appearance), h("div", { class: "row" }, field(s.language, lang), field(s.theme, theme))),
     h("fieldset", null, h("legend", null, s.links), h("p", { class: "muted" }, s.linksHint), linkBox),
+    h(
+      "fieldset",
+      null,
+      h("legend", null, s.log),
+      h("p", { class: "muted" }, s.logHint),
+      h("div", { class: "row" }, downloadLog, clearLog, logSize),
+    ),
     h("div", { class: "row end" }, h("button", { type: "submit", class: "btn primary big" }, s.save)),
   );
   form.addEventListener("submit", (e) => {

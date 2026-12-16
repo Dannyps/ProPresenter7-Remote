@@ -5,3 +5,4 @@ dist/
 
 # Recordings of a real ProPresenter hold real names and lyrics
 docs/api-capture/
+pp-remote-log-*.jsonl

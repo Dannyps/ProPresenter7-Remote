@@ -6,6 +6,8 @@ import "./ui/styles/main.css";
 import { apiBase, loadConfig, modeUrl, saveConfig, type Config } from "./config";
 import type { ProPresenterService } from "./domain/service";
 import { currentLanguage, resolveLanguage, setLanguage, t } from "./i18n";
+import { LogStore } from "./lib/log-store";
+import { TrafficLog } from "./lib/traffic-log";
 import { Pro7HttpService } from "./services/pro7-http";
 import { bindService, createAppStore } from "./state/app-state";
 import { createActions, createTicker, type UiContext } from "./ui/context";
@@ -15,6 +17,10 @@ import { operatorView } from "./ui/views/operator";
 import { settingsView } from "./ui/views/settings";
 import { stageView } from "./ui/views/stage";
 
+const logStore = new LogStore();
+/** Everything exchanged with a ProPresenter on the network is kept, for improving the mock offline. */
+const trafficLog = new TrafficLog(logStore);
+
 async function createService(config: Config): Promise<ProPresenterService | null> {
   if (config.service === "demo") {
     // Loaded on demand so the demo costs nothing for real use.
@@ -22,7 +28,7 @@ async function createService(config: Config): Promise<ProPresenterService | null
     return createDemoService();
   }
   const base = apiBase(config);
-  return base === null ? null : new Pro7HttpService({ baseUrl: base });
+  return base === null ? null : new Pro7HttpService({ baseUrl: base, fetch: trafficLog.wrap((input, init) => fetch(input, init)) });
 }
 
 function applyTheme(theme: Config["theme"]) {
@@ -61,6 +67,7 @@ async function main() {
 
   if (service) {
     scope.add(bindService(store, service), () => service.disconnect());
+    if (config.service !== "demo") scope.add(service.on("connection", (state) => trafficLog.note("connection", state)));
     service.connect();
   }
 
@@ -117,13 +124,29 @@ async function main() {
         if (!s) throw new Error(t.settings.enterHost);
         return s.fetchInfo();
       },
+      log: {
+        async size() {
+          await trafficLog.flush();
+          return logStore.size();
+        },
+        async export() {
+          await trafficLog.flush();
+          return logStore.export();
+        },
+        clear: () => logStore.clear(),
+      },
     });
   } else {
     document.title = t.docTitle.operator;
     view = operatorView(ctx, links);
   }
   root.replaceChildren(view);
-  window.addEventListener("pagehide", () => scope.dispose());
+  // Phones may discard a hidden page without further notice.
+  document.addEventListener("visibilitychange", () => void trafficLog.flush());
+  window.addEventListener("pagehide", () => {
+    scope.dispose();
+    void trafficLog.flush();
+  });
 }
 
 void main();
